@@ -1169,7 +1169,7 @@ table.data tr:hover td{background:var(--hover-bg,#fafbfc)}
         </div>
         <div class="table-wrap">
           <table class="data">
-            <thead><tr><th>기종</th><th>논배터리</th><th>파워보드 교체</th><th>PCB 교체</th><th>LCD 교체</th><th>MB수리</th><th>백커버 교체</th><th>필름 (1건 1회)</th></tr></thead>
+            <thead><tr><th>기종</th><th>논배터리</th><th>파워보드 교체</th><th>PCB 교체</th><th>LCD 교체</th><th>백커버 교체</th><th>필름 (1건 1회)</th></tr></thead>
             <tbody id="pp-model-tbody"></tbody>
           </table>
         </div>
@@ -2920,10 +2920,10 @@ function renderPartPrices() {
   const mt = document.getElementById('pp-model-tbody');
   if(mt) {
     const mpAll = ps.modelParts || {};
-    const cols = ['nonbat', 'nonbat_nc', 'pcb', 'panel', 'board', 'cover', '_common'];
+    const cols = ['nonbat', 'nonbat_nc', 'pcb', 'panel', 'cover', '_common'];   // MB수리는 부품 구성이 없어 표시 안 함
     const models = Object.keys(mpAll).filter(m => /N$/i.test(m.replace(/[_\s-]/g, ''))).sort();   // 논배터리 기종만
     mt.innerHTML = models.length ? models.map(m => `<tr><td>${_escP(m)}</td>${cols.map(k => `<td>${fmt.won(Number(mpAll[m][k]) || 0)}</td>`).join('')}</tr>`).join('')
-      : `<tr><td colspan="8" style="text-align:center;color:var(--text-3);padding:20px;">부품비 정보가 없습니다.</td></tr>`;
+      : `<tr><td colspan="7" style="text-align:center;color:var(--text-3);padding:20px;">부품비 정보가 없습니다.</td></tr>`;
   }
 }
 
