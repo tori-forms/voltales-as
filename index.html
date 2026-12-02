@@ -1415,7 +1415,11 @@ async function loadData() {
   //   CDN에서 즉시 읽음(~1초). 신선도 20분 초과·실패 시 GAS 압축 fetch → JSONP 순 폴백.
   let resp = null;
   if(typeof fetch === 'function' && typeof DecompressionStream === 'function') {
-    try { resp = await loadViaGitHub(); } catch(e) { resp = null; }
+    try { resp = await loadViaGitHub(); } catch(e) {
+      resp = null;
+      // v2.95a: 이미 화면에 데이터가 있으면 서버(GAS)로 넘기지 않고 그대로 두고 다음 주기에 (401 = 접속 링크 다시 필요)
+      if(_clientKey() && state.raw) throw e.message === 'gh http 401' ? new Error(NO_KEY_MSG) : e;
+    }
     if(!resp) { try { resp = await loadViaFetchZ(); } catch(e) { resp = null; } }
   }
   if(!resp) { try { resp = await loadJSONP(); } catch(e) { if(_clientKey()) throw e; } }
@@ -1447,8 +1451,8 @@ async function loadViaGitHub() {
   if(window._ghSkipUntil && Date.now() < window._ghSkipUntil) throw new Error('gh cooldown');
   const bucket = Math.floor(Date.now() / 120000);
   const key = _clientKey();
-  const res = key
-    ? await fetch(DATA_BASE + '/d/client.json?t=' + bucket, { headers: { Authorization: 'Bearer ' + key } })
+  const res = key   // v2.95a: Worker 주소는 고정 + no-store (주소가 바뀔 때마다 사전 확인 요청이 새로 나가지 않게)
+    ? await fetch(DATA_BASE + '/d/client.json', { headers: { Authorization: 'Bearer ' + key }, cache: 'no-store' })
     : await fetch(PUBLIC_RAW + '/client.json?t=' + bucket);
   if(!res.ok) {
     if(res.status === 429) window._ghSkipUntil = Date.now() + 600000;
@@ -3924,6 +3928,7 @@ async function autoReload() {
   try {
     const raw = _dedupShip(await loadData());
     _lastLoadAt = Date.now();
+    document.getElementById('auth-banner')?.remove();
     _showLastUpdate();
     const sig = JSON.stringify(raw);
     if(sig === _lastRawSig) return;
@@ -3933,7 +3938,16 @@ async function autoReload() {
     const page = state.shippingPage;
     refresh();
     if(page > 1 && document.querySelector('.tab.active')?.dataset.tab === 'shipping') { state.shippingPage = page; renderShipping(); }
-  } catch(e) { console.warn('[자동 갱신 실패 — 다음 주기에 재시도]', e); }
+  } catch(e) {
+    console.warn('[자동 갱신 실패 — 다음 주기에 재시도]', e);
+    // v2.95a: 접속 링크가 거절되면 화면 위에 안내 (보던 숫자는 그대로)
+    if(e && e.message === NO_KEY_MSG && !document.getElementById('auth-banner')) {
+      const b = document.createElement('div');
+      b.id = 'auth-banner'; b.textContent = NO_KEY_MSG;
+      b.style.cssText = 'margin:8px 0;padding:10px 14px;border-radius:8px;background:var(--c-rose);color:#fff;font-size:13px;font-weight:700;text-align:center';
+      const l = document.getElementById('loading'); l.parentNode.insertBefore(b, l);
+    }
+  }
   finally { _autoBusy = false; }
 }
 setInterval(autoReload, 5 * 60000);
