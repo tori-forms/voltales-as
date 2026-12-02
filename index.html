@@ -1430,14 +1430,13 @@ async function loadData() {
   return resp.data;
 }
 
-// v2.95: 접속 링크 — 주소 #k=<키>를 이 기기에 저장하고 주소창에서 바로 지움. 데이터는 Worker(Bearer)로, GAS 폴백은 auth 값으로.
+// v2.95: 접속 링크 — 주소 #k=<키>를 이 기기에 저장(주소창에 그대로 둬 즐겨찾기로 열리게 — 2026-12-02 민규님 결정). 데이터는 Worker(Bearer)로, GAS 폴백은 auth 값으로.
 const NO_KEY_MSG = '접속 링크가 필요합니다. 폼즈 담당자에게 받은 링크로 열어 주세요.';
 const DATA_BASE = 'https://data.test';   // 실제 Worker 주소는 배포 때
 function _clientKey() {
   const m = /[#&]k=([^&]+)/.exec(location.hash);
   if(m) {
     try { localStorage.setItem('va_ck', decodeURIComponent(m[1])); } catch(e) {}
-    history.replaceState(null, '', location.pathname + location.search);
   }
   try { return localStorage.getItem('va_ck') || ''; } catch(e) { return ''; }
 }
