@@ -1,0 +1,4017 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280">
+<title>폼즈 AS — AS 현황 대시보드</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%9A%A1%3C/text%3E%3C/svg%3E" type="image/svg+xml">
+
+<!-- Pretendard 폰트 -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" rel="stylesheet">
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<style>
+:root{
+  --sidebar-bg:#1e293b;
+  --sidebar-text:#cbd5e1;
+  --sidebar-text-muted:#94a3b8;
+  --sidebar-active:#3b82f6;
+  --sidebar-hover:#334155;
+  --sidebar-border:rgba(255,255,255,.06);
+
+  --bg:#f1f5f9;
+  --surface:#ffffff;
+  --border:#e2e8f0;
+  --border-strong:#cbd5e1;
+  --text:#0f172a;
+  --text-2:#475569;
+  --text-3:#94a3b8;
+
+  --primary:#3b82f6;
+  --primary-2:#2563eb;
+  --primary-soft:#dbeafe;
+
+  --c-blue:#3b82f6;
+  --c-emerald:#10b981;
+  --c-amber:#f59e0b;
+  --c-purple:#a855f7;
+  --c-rose:#f43f5e;
+  --c-cyan:#06b6d4;
+  --c-slate:#64748b;
+
+  --shadow-sm:0 1px 2px 0 rgb(0 0 0 / .04), 0 1px 1px 0 rgb(0 0 0 / .03);
+  --shadow:0 1px 3px 0 rgb(0 0 0 / .06), 0 1px 2px -1px rgb(0 0 0 / .05);
+  --shadow-md:0 4px 6px -1px rgb(0 0 0 / .07), 0 2px 4px -2px rgb(0 0 0 / .05);
+
+  --radius:12px;
+  --radius-sm:8px;
+  --radius-lg:16px;
+}
+
+/* 다크 모드 — 사이드바는 그대로 어두운 색 유지, 메인 영역만 다크화 */
+:root[data-theme="dark"]{
+  --bg:#0b1220;
+  --surface:#111827;
+  --border:#1f2937;
+  --border-strong:#334155;
+  --text:#f1f5f9;
+  --text-2:#cbd5e1;
+  --text-3:#94a3b8;
+  --primary-soft:rgba(59,130,246,.18);
+  --shadow-sm:0 1px 2px 0 rgb(0 0 0 / .3), 0 1px 1px 0 rgb(0 0 0 / .2);
+  --shadow:0 1px 3px 0 rgb(0 0 0 / .35), 0 1px 2px -1px rgb(0 0 0 / .25);
+  --shadow-md:0 4px 6px -1px rgb(0 0 0 / .4), 0 2px 4px -2px rgb(0 0 0 / .3);
+}
+:root[data-theme="dark"] .filter-group{background:var(--surface)}
+:root[data-theme="dark"] .filter-group input[type="date"],
+:root[data-theme="dark"] .filter-group select,
+:root[data-theme="dark"] .filter-group input[type="text"]{color:var(--text)}
+:root[data-theme="dark"] .btn-reset{background:var(--surface);color:var(--text-2)}
+:root[data-theme="dark"] .btn-reset:hover{background:#1f2937}
+:root[data-theme="dark"] .pg-btn{background:var(--surface);color:var(--text-2)}
+:root[data-theme="dark"] .pg-btn:hover:not(:disabled){background:var(--primary-soft);color:#93c5fd}
+:root[data-theme="dark"] table thead{background:#0f172a}
+:root[data-theme="dark"] input[type="date"]::-webkit-calendar-picker-indicator{filter:invert(.8)}
+
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+html{background:var(--bg);}
+body{zoom:0.9;}  /* ⭐ 100% 배율을 90% 스케일로 싱크 — 한 화면에 더 담김 (Firefox는 무시=기존 크기) */
+body{
+  font-family:'Pretendard Variable','Pretendard',-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
+  font-feature-settings:'tnum';
+  background:var(--bg);
+  color:var(--text);
+  font-size:14px;
+  line-height:1.5;
+  -webkit-font-smoothing:antialiased;
+}
+button{font-family:inherit;cursor:pointer;border:0;background:none;color:inherit}
+input,select{font-family:inherit;font-size:inherit;color:inherit}
+a{color:inherit;text-decoration:none}
+
+/* ─────────────── Layout ─────────────── */
+.layout{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:calc(100vh / 0.9)}  /* ⭐ zoom 0.9 보정 */
+body{overflow-x:hidden}
+canvas,img{max-width:100%}
+.chart-wrap{max-width:100%;overflow:hidden}
+
+/* ─────────────── Sidebar ─────────────── */
+.sidebar{
+  background:var(--sidebar-bg);
+  color:var(--sidebar-text);
+  display:flex;flex-direction:column;
+  position:sticky;top:0;height:calc(100vh / 0.9);  /* ⭐ zoom 0.9 보정 */
+  overflow-y:auto;  /* 화면 높이가 낮은 태블릿에서 아래 메뉴가 잘리지 않게 */
+  padding:0;
+  border-right:1px solid var(--sidebar-border);
+}
+.sb-logo{
+  display:flex;align-items:center;gap:10px;
+  padding:18px 20px;
+  font-size:16px;font-weight:700;color:#fff;
+  letter-spacing:-.01em;
+  border-bottom:1px solid var(--sidebar-border);
+}
+.sb-logo .bolt{color:#fbbf24;font-size:18px}
+.sb-nav{padding:14px 10px;display:flex;flex-direction:column;gap:2px;flex:1}
+.sb-item{
+  display:flex;align-items:center;gap:10px;
+  padding:10px 12px;border-radius:8px;
+  color:var(--sidebar-text-muted);
+  font-size:13.5px;font-weight:500;
+  transition:background .15s,color .15s;
+  position:relative;
+}
+.sb-item:hover{background:var(--sidebar-hover);color:#fff}
+.sb-item.active{
+  background:var(--sidebar-active);
+  color:#fff;font-weight:600;
+  box-shadow:0 1px 2px rgba(59,130,246,.4);
+}
+.sb-item .ico{width:16px;height:16px;flex-shrink:0;opacity:.9}
+.sb-item .badge{
+  margin-left:auto;
+  background:var(--c-rose);color:#fff;
+  font-size:10.5px;font-weight:700;
+  width:18px;height:18px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+}
+.sb-foot{
+  padding:14px 16px;
+  border-top:1px solid var(--sidebar-border);
+}
+.sb-theme{
+  display:flex;align-items:center;gap:8px;
+  padding:8px 12px;border-radius:8px;
+  background:rgba(255,255,255,.04);
+  color:var(--sidebar-text);
+  font-size:13px;font-weight:500;
+  width:100%;
+  transition:background .15s;
+}
+.sb-theme:hover{background:rgba(255,255,255,.08)}
+
+/* ─────────────── Main ─────────────── */
+.main{padding:18px 24px 40px;min-width:0;max-width:1760px;margin:0 auto;width:100%;}  /* ⭐ 초광폭(32인치 등)에서 콘텐츠 폭 상한 + 중앙 정렬 — 카드가 과도하게 늘어나 붕 떠 보이는 문제 방지 */
+
+/* Header */
+.header{
+  display:flex;align-items:flex-start;justify-content:space-between;
+  margin-bottom:16px;gap:24px;
+}
+.header h1{
+  font-size:20px;font-weight:700;letter-spacing:-.015em;color:var(--text);
+  line-height:1.3;
+}
+.header .subtitle{font-size:12.5px;color:var(--text-3);margin-top:2px}
+.header-actions{display:flex;align-items:center;gap:12px}
+.update-info{
+  display:flex;align-items:center;gap:6px;
+  font-size:12px;color:var(--text-3);
+}
+.update-info .dot{width:6px;height:6px;border-radius:50%;background:var(--c-emerald)}
+.btn-export{
+  background:var(--c-emerald);color:#fff;font-weight:600;font-size:13px;
+  padding:8px 14px;border-radius:8px;
+  display:flex;align-items:center;gap:6px;
+  box-shadow:var(--shadow-sm);
+  transition:filter .15s,transform .1s;
+}
+.btn-export:hover{filter:brightness(1.05)}
+.btn-export:active{transform:translateY(1px)}
+
+/* Filter bar */
+.filter-bar{
+  display:flex;align-items:center;flex-wrap:wrap;gap:8px;
+  margin-bottom:14px;
+  position:relative;
+}
+/* 칩·필터박스 높이 통일 (삐뚤어짐 방지) */
+.filter-bar > .chip,
+.filter-bar > .filter-group{ min-height:36px; box-sizing:border-box; }
+.chip{
+  background:var(--surface);color:var(--text-2);
+  font-size:12.5px;font-weight:500;
+  padding:8px 14px;border-radius:9999px;
+  border:1px solid var(--border);
+  display:inline-flex;align-items:center;
+  transition:background .12s,color .12s,border-color .12s;
+}
+.chip:hover{border-color:var(--border-strong)}
+.chip.active{background:var(--primary);color:#fff;border-color:var(--primary);font-weight:600}
+:root[data-theme="dark"] .chip{background:var(--surface-2,#1e293b);color:var(--text-2);}
+:root[data-theme="dark"] .chip.active{background:var(--primary);color:#fff;}
+.filter-group{
+  display:flex;align-items:center;gap:6px;
+  background:#fff;border:1px solid var(--border);
+  border-radius:8px;padding:5px 10px;
+  font-size:12.5px;color:var(--text-2);
+}
+.filter-group .ico{width:14px;height:14px;color:var(--text-3)}
+.filter-group input[type="date"],
+.filter-group select,
+.filter-group input[type="text"]{
+  border:0;outline:0;background:transparent;
+  font-size:12.5px;color:var(--text);
+  min-width:auto;
+}
+.filter-group input[type="date"]{font-family:inherit}
+.filter-group input[type="text"]{width:160px}
+.filter-group .sep{color:var(--text-3);padding:0 2px}
+.btn-search{
+  background:var(--primary);color:#fff;font-weight:600;font-size:12.5px;
+  padding:7px 14px;border-radius:8px;
+  display:flex;align-items:center;gap:5px;
+  transition:background .12s;
+}
+.btn-search:hover{background:var(--primary-2)}
+.btn-reset{
+  background:#fff;color:var(--text-2);font-weight:500;font-size:12.5px;
+  padding:7px 12px;border-radius:8px;
+  border:1px solid var(--border);
+  display:flex;align-items:center;gap:5px;
+  transition:background .12s;
+}
+.btn-reset:hover{background:#f8fafc}
+.filter-actions{display:flex;flex-direction:row;gap:8px;align-items:center;flex-basis:100%;justify-content:flex-end;margin-top:2px}
+
+/* ⭐ 한 줄 필터바 (방식 가) */
+.filter-bar.onerow{flex-wrap:wrap;align-items:center;gap:8px;}  /* ⭐ 공간 부족 시 줄바꿈 — 우측 잘림 방지 (넓으면 그대로 한 줄) */
+@media (max-width:1100px){ .filter-bar.onerow{flex-wrap:wrap;} }
+.filter-bar.onerow .fb-div{width:0.5px;height:22px;background:var(--border);flex-shrink:0;}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;flex-shrink:0;}
+.seg-btn{font-size:12px;padding:8px 13px;background:var(--surface);color:var(--text-2);border:0;border-left:1px solid var(--border);transition:background .12s,color .12s;}
+.seg-btn:first-child{border-left:0;}
+[data-fwcnt]:empty{display:none;}
+.seg-btn.active{background:var(--primary);color:#fff;font-weight:600;}
+:root[data-theme="dark"] .seg-btn{background:var(--surface-2,#1e293b);}
+:root[data-theme="dark"] .seg-btn.active{background:var(--primary);color:#fff;}
+.fb-sel{flex-shrink:0;font-size:12.5px;padding:8px 11px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);outline:0;cursor:pointer;min-height:36px;}
+:root[data-theme="dark"] .fb-sel{background:var(--surface-2,#1e293b);}
+:root[data-theme="dark"] .fb-sel option{background:var(--surface-2,#1e293b);color:var(--text);}
+.fb-search{flex-shrink:0;width:170px;display:flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:8px;padding:0 11px;background:var(--surface);min-height:36px;}
+:root[data-theme="dark"] .fb-search{background:var(--surface-2,#1e293b);}
+.fb-search .ico{width:14px;height:14px;color:var(--text-3);flex-shrink:0;}
+.fb-search input{flex:1;border:0;outline:0;background:transparent;font-size:12.5px;color:var(--text);padding:8px 0;}
+.filter-bar.onerow .btn-search,.filter-bar.onerow .btn-reset{flex-shrink:0;min-height:36px;}
+.fb-actions{display:flex;gap:8px;flex-shrink:0;align-items:center;}
+.filter-bar.onerow .fb-search{flex-shrink:1;min-width:120px;}
+
+/* ⭐ 작은 칩 버튼 그룹 (분기/기종/수리유형) */
+.cgroup{display:inline-flex;gap:4px;flex-shrink:0;}
+.chip2{font-size:12px;padding:8px 11px;border-radius:8px;border:1px solid var(--border);background:var(--surface);color:var(--text-2);transition:background .12s,color .12s,border-color .12s;white-space:nowrap;}
+.chip2:hover{border-color:var(--border-strong);}
+.chip2.active{background:var(--primary);color:#fff;border-color:var(--primary);font-weight:600;}
+:root[data-theme="dark"] .chip2{background:var(--surface-2,#1e293b);}
+:root[data-theme="dark"] .chip2.active{background:var(--primary);color:#fff;}
+/* 날짜 지정 박스 */
+.fb-date{display:flex;align-items:center;gap:6px;border:1px solid var(--border);border-radius:8px;padding:0 10px;background:var(--surface);min-height:36px;flex-shrink:0;}
+:root[data-theme="dark"] .fb-date{background:var(--surface-2,#1e293b);}
+.fb-date .ico{width:14px;height:14px;color:var(--text-3);flex-shrink:0;}
+.fb-date input[type="date"]{border:0;outline:0;background:transparent;font-size:12px;color:var(--text);font-family:inherit;width:118px;}
+.fb-date .sep{color:var(--text-3);}
+/* ⭐ 다크모드 드롭다운 가독성 (어디에 있든 적용) */
+:root[data-theme="dark"] select,
+:root[data-theme="dark"] select option{background:var(--surface-2,#1e293b);color:var(--text,#e2e8f0);}
+:root[data-theme="dark"] .filter-group{background:var(--surface-2,#1e293b);border-color:var(--border);}
+
+/* Tabs */
+.tabs{
+  display:flex;gap:4px;
+  border-bottom:1px solid var(--border);
+  margin-bottom:18px;
+  padding-bottom:0;
+  /* ⭐ v2.75p: 좁은 화면(노트북 배율 125~150%)에서 탭 글자가 두 줄로 꺾이던 것 →
+     한 줄 유지 + 넘치면 가로 스크롤 (스크롤바는 숨김) */
+  overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;
+  flex-wrap:wrap;  /* 태블릿 등에서 넘치는 탭은 숨기지 말고 다음 줄로 (탭 글자는 .tab nowrap이라 안 꺾임) */
+}
+.tabs::-webkit-scrollbar{display:none;}
+.tab{
+  padding:10px 14px 11px;
+  font-size:13.5px;font-weight:500;
+  color:var(--text-2);
+  display:flex;align-items:center;gap:6px;
+  border-bottom:2px solid transparent;
+  transition:color .12s,border-color .12s;
+  margin-bottom:-1px;
+  white-space:nowrap;flex-shrink:0;
+}
+.tab:hover{color:var(--text)}
+.tab.active{color:var(--primary);border-bottom-color:var(--primary);font-weight:600}
+.tab .badge{
+  background:var(--c-rose);color:#fff;
+  font-size:10.5px;font-weight:700;
+  width:18px;height:18px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+}
+.tab .ico{width:14px;height:14px;opacity:.85}
+
+/* Tab content */
+.tab-pane{display:none}
+.tab-pane.active{display:block;animation:fadeIn .25s ease}
+@keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+
+/* ─────────────── Cards ─────────────── */
+.card{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--radius);padding:16px 18px;
+  box-shadow:var(--shadow-sm);
+}
+.card-title{
+  font-size:13.5px;font-weight:700;color:var(--text);
+  display:flex;align-items:center;gap:6px;
+  margin-bottom:14px;
+}
+.card-title .ico{width:16px;height:16px}
+.card-title .right{margin-left:auto;font-size:12px;font-weight:500;color:var(--text-3)}
+
+/* KPI cards */
+.kpi-grid{
+  display:grid;
+  grid-template-columns:repeat(6,1fr);
+  gap:12px;
+  margin-bottom:14px;
+}
+.kpi{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--radius);padding:14px 16px;
+  display:flex;align-items:flex-start;gap:12px;
+  box-shadow:var(--shadow-sm);
+  transition:box-shadow .15s,transform .15s;
+}
+.kpi:hover{box-shadow:var(--shadow-md);transform:translateY(-1px)}
+.kpi-icon{
+  width:38px;height:38px;border-radius:10px;
+  display:flex;align-items:center;justify-content:center;
+  flex-shrink:0;
+}
+.kpi-icon svg{width:18px;height:18px}
+.kpi-icon.blue{background:rgba(59,130,246,.1);color:var(--c-blue)}
+.kpi-icon.green{background:rgba(16,185,129,.1);color:var(--c-emerald)}
+.kpi-icon.amber{background:rgba(245,158,11,.1);color:var(--c-amber)}
+.kpi-icon.purple{background:rgba(168,85,247,.1);color:var(--c-purple)}
+.kpi-icon.cyan{background:rgba(6,182,212,.1);color:var(--c-cyan)}
+.kpi-icon.rose{background:rgba(244,63,94,.1);color:var(--c-rose)}
+.kpi-icon.slate{background:rgba(100,116,139,.1);color:var(--c-slate)}
+.kpi-body{flex:1;min-width:0}
+.kpi-label{font-size:12px;color:var(--text-3);margin-bottom:4px;font-weight:500}
+.kpi-value{
+  font-size:22px;font-weight:700;color:var(--text);
+  letter-spacing:-.02em;line-height:1.1;
+  display:flex;align-items:baseline;gap:2px;
+}
+.kpi-value .unit{font-size:13px;font-weight:600;color:var(--text-2);margin-left:2px}
+.kpi-foot{font-size:11.5px;color:var(--text-3);margin-top:6px;font-weight:500}
+.kpi-foot .up{color:var(--c-emerald)}
+.kpi-foot .down{color:var(--c-rose)}
+
+/* Two-column grid */
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:14px}
+.grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px}
+
+/* Charts */
+.chart-wrap{position:relative;height:300px}
+.chart-wrap.tall{height:340px}
+.chart-wrap.short{height:240px}
+
+/* Donut center */
+.donut-wrap{position:relative}
+.donut-center{
+  position:absolute;inset:0;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  pointer-events:none;
+}
+.donut-center .v{font-size:22px;font-weight:700;color:var(--text);letter-spacing:-.02em}
+.donut-center .l{font-size:11.5px;color:var(--text-3);margin-top:2px}
+
+/* Distribution legend */
+.dist-legend{display:flex;flex-direction:column;gap:8px;padding:8px 0}
+.dist-row{
+  display:flex;align-items:center;gap:8px;
+  padding:6px 0;
+  font-size:13px;
+}
+.dist-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0}
+.dist-name{color:var(--text-2);flex:1;font-weight:500}
+.dist-val{font-weight:700;color:var(--text);font-variant-numeric:tabular-nums}
+.dist-pct{color:var(--text-3);font-size:11.5px;margin-left:6px;min-width:32px;text-align:right}
+
+.dist-card{display:grid;grid-template-columns:240px 1fr;gap:8px;align-items:center}
+.dist-card .chart-wrap{height:240px}
+
+/* Table */
+.table-wrap{overflow-x:auto;margin:0 -2px}
+table.data{width:100%;border-collapse:collapse;font-size:13px}
+table.data th{
+  text-align:left;font-weight:600;color:var(--text-3);
+  font-size:12px;
+  padding:10px 12px;border-bottom:1px solid var(--border);
+  background:var(--th-bg,#f8fafc);
+  white-space:nowrap;
+}
+table.data td{
+  padding:11px 12px;
+  border-bottom:1px solid var(--border,#f1f5f9);
+  color:var(--text);
+  vertical-align:middle;
+}
+table.data tr:hover td{background:var(--hover-bg,#fafbfc)}
+:root[data-theme="dark"] table.data th{background:rgba(255,255,255,.04)}
+:root[data-theme="dark"] table.data tr:hover td{background:rgba(255,255,255,.06)}
+:root[data-theme="dark"] table.data th{background:var(--surface,#111827);border-bottom:1px solid var(--border)}
+:root[data-theme="dark"] table.data td{border-bottom:1px solid var(--border)}
+.tag{
+  display:inline-block;
+  padding:3px 9px;border-radius:9999px;
+  font-size:11.5px;font-weight:600;
+  white-space:nowrap;
+}
+.tag.done{background:#dbeafe;color:#1d4ed8}
+.tag.wait{background:#fef3c7;color:#b45309}
+.tag.delay{background:#fee2e2;color:#b91c1c}
+
+/* Pagination */
+.pagination{display:flex;justify-content:space-between;align-items:center;padding:14px 4px 4px;gap:12px;flex-wrap:wrap}
+.pagination .pg-info{font-size:12px;color:var(--text-3);font-weight:500}
+.pagination .pg-buttons{display:flex;align-items:center;gap:6px}
+.pg-btn{padding:6px 12px;font-size:12px;font-weight:600;color:var(--text-2);background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);cursor:pointer;transition:all .15s}
+.pg-btn:hover:not(:disabled){background:var(--primary-soft);color:var(--primary-2);border-color:var(--primary)}
+.pg-btn:disabled{opacity:.4;cursor:not-allowed}
+.pg-cur{padding:0 10px;font-size:12px;font-weight:700;color:var(--text);min-width:60px;text-align:center}
+
+/* Heatmap */
+.heatmap{
+  display:grid;
+  grid-template-columns:auto repeat(4,1fr);
+  gap:4px;
+  font-size:11.5px;
+}
+.heatmap .h-head{color:var(--text-3);text-align:center;padding:2px 0;font-weight:600}
+.heatmap .h-row-label{color:var(--text-3);font-weight:600;display:flex;align-items:center;justify-content:center;padding:0 6px}
+.heatmap .h-cell{
+  aspect-ratio:1.6/1;
+  border-radius:6px;
+  display:flex;align-items:center;justify-content:center;
+  font-weight:700;font-size:12px;
+}
+
+/* Cost compare boxes */
+.cost-box{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--radius);padding:18px 20px;
+  text-align:center;
+  position:relative;
+}
+.cost-box .icon-line{
+  display:flex;align-items:center;justify-content:center;gap:6px;
+  font-size:13px;color:var(--text-2);font-weight:600;
+  margin-bottom:8px;
+}
+.cost-box .v{
+  font-size:28px;font-weight:700;color:var(--text);
+  letter-spacing:-.02em;line-height:1.1;
+}
+.cost-box .v .unit{font-size:14px;font-weight:600;color:var(--text-2);margin-left:2px}
+.cost-box .sub{font-size:11.5px;color:var(--text-3);margin-top:6px}
+.cost-box.highlight{
+  background:#ecfdf5;
+  border:1.5px solid #6ee7b7;
+}
+.cost-box.highlight .v{color:#047857}
+.cost-box .pct-pill{
+  display:inline-block;margin-top:8px;
+  background:#6ee7b7;color:#065f46;
+  font-size:11.5px;font-weight:700;
+  padding:2px 8px;border-radius:9999px;
+}
+/* ⭐ 다크모드 highlight 카드 가시성 개선 */
+:root[data-theme="dark"] .cost-box.highlight{
+  background:rgba(16,185,129,.12);
+  border:1.5px solid rgba(16,185,129,.45);
+}
+:root[data-theme="dark"] .cost-box.highlight .v{color:#34d399}
+:root[data-theme="dark"] .cost-box .pct-pill{
+  background:rgba(16,185,129,.25);color:#6ee7b7;
+}
+
+/* Alert items */
+.alert-list{display:flex;flex-direction:column;gap:10px}
+.alert-item{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--radius);
+  padding:14px 16px;
+  display:flex;align-items:flex-start;gap:12px;
+  position:relative;
+  border-left:4px solid var(--c-slate);
+}
+.alert-item.urgent{border-left-color:var(--c-rose)}
+.alert-item.warn{border-left-color:var(--c-amber)}
+.alert-item.info{border-left-color:var(--c-blue)}
+.alert-item.ok{border-left-color:var(--c-emerald)}
+.alert-icon{
+  width:32px;height:32px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  flex-shrink:0;color:#fff;
+}
+.alert-item.urgent .alert-icon{background:var(--c-rose)}
+.alert-item.warn .alert-icon{background:var(--c-amber)}
+.alert-item.info .alert-icon{background:var(--c-blue)}
+.alert-item.ok .alert-icon{background:var(--c-emerald)}
+.alert-icon svg{width:16px;height:16px}
+.alert-body{flex:1;min-width:0}
+.alert-title{font-size:14px;font-weight:700;color:var(--text);margin-bottom:3px}
+.alert-msg{font-size:12.5px;color:var(--text-2);line-height:1.5}
+.alert-time{font-size:11.5px;color:var(--text-3);margin-top:6px;display:flex;align-items:center;gap:4px}
+.alert-tag{
+  position:absolute;top:12px;right:14px;
+  font-size:10.5px;font-weight:700;
+  padding:2px 8px;border-radius:9999px;
+}
+.alert-item.urgent .alert-tag{background:#fee2e2;color:#b91c1c}
+.alert-item.warn .alert-tag{background:#fef3c7;color:#b45309}
+.alert-item.info .alert-tag{background:#dbeafe;color:#1d4ed8}
+.alert-item.ok .alert-tag{background:#d1fae5;color:#047857}
+
+/* Engineer cards */
+.eng-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.eng-card{
+  background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--radius);padding:14px 16px;
+}
+.eng-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.eng-avatar{
+  width:36px;height:36px;border-radius:50%;
+  background:linear-gradient(135deg,#60a5fa,#3b82f6);
+  color:#fff;font-weight:700;font-size:14px;
+  display:flex;align-items:center;justify-content:center;
+  letter-spacing:-.02em;
+}
+.eng-name{font-size:14px;font-weight:700;color:var(--text)}
+.eng-role{font-size:11.5px;color:var(--text-3)}
+.eng-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px;text-align:center}
+.eng-stats .s-l{font-size:10.5px;color:var(--text-3);font-weight:500}
+.eng-stats .s-v{font-size:14px;font-weight:700;color:var(--text);margin-top:2px}
+.eng-bar{height:6px;background:#f1f5f9;border-radius:9999px;overflow:hidden}
+.eng-bar-fill{height:100%;background:linear-gradient(90deg,#60a5fa,#3b82f6);border-radius:9999px;transition:width .4s}
+
+/* Mini bar */
+.mini-bar{
+  display:flex;align-items:center;gap:8px;
+  padding:6px 0;
+}
+.mini-bar .lbl{font-size:12.5px;color:var(--text-2);width:90px;flex-shrink:0;font-weight:500}
+.mini-bar .track{flex:1;height:8px;background:#f1f5f9;border-radius:9999px;overflow:hidden}
+.mini-bar .fill{height:100%;border-radius:9999px;transition:width .4s}
+.mini-bar .v{font-size:12px;color:var(--text);font-weight:700;width:48px;text-align:right;font-variant-numeric:tabular-nums}
+
+/* Loading */
+.loading{
+  display:flex;align-items:center;justify-content:center;
+  padding:60px 20px;color:var(--text-3);font-size:13px;gap:8px;
+}
+.spinner{
+  width:18px;height:18px;border:2px solid var(--border);border-top-color:var(--primary);
+  border-radius:50%;animation:spin .8s linear infinite;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* Toast */
+.toast{
+  position:fixed;bottom:20px;right:20px;
+  background:#0f172a;color:#fff;
+  padding:10px 16px;border-radius:8px;
+  font-size:13px;font-weight:500;
+  box-shadow:0 10px 30px rgba(0,0,0,.2);
+  z-index:1000;
+  opacity:0;transform:translateY(8px);transition:.25s;
+}
+.toast.show{opacity:1;transform:translateY(0)}
+.toast.error{background:#dc2626}
+
+/* Empty state */
+.empty{
+  text-align:center;padding:40px 20px;color:var(--text-3);
+  font-size:13px;
+}
+
+/* Top 5 list */
+.top-list{display:flex;flex-direction:column;gap:6px}
+.top-row{
+  display:flex;align-items:center;gap:10px;
+  padding:8px 4px;border-bottom:1px solid #f1f5f9;
+}
+.top-row:last-child{border-bottom:0}
+.top-rank{
+  width:22px;height:22px;border-radius:6px;
+  background:#f1f5f9;color:var(--text-2);
+  display:flex;align-items:center;justify-content:center;
+  font-size:11.5px;font-weight:700;
+}
+.top-row:nth-child(1) .top-rank{background:#fef3c7;color:#b45309}
+.top-row:nth-child(2) .top-rank{background:#e2e8f0;color:#475569}
+.top-row:nth-child(3) .top-rank{background:#fed7aa;color:#9a3412}
+.top-name{flex:1;font-size:13px;color:var(--text);font-weight:500}
+.top-val{font-size:12.5px;color:var(--text-3);font-variant-numeric:tabular-nums;font-weight:600}
+
+/* Responsive (compact) */
+@media (max-width:1280px){
+  .kpi-grid{grid-template-columns:repeat(3,1fr)}
+  .filter-group input[type="text"]{width:120px}
+}
+</style>
+</head>
+<body>
+
+<div class="layout">
+
+  <!-- ═════════════ Sidebar ═════════════ -->
+  <aside class="sidebar">
+    <div class="sb-logo">
+      <span class="bolt">⚡</span>
+      <span>폼즈 AS</span>
+    </div>
+    <nav class="sb-nav">
+      <button class="sb-item active" data-tab="dashboard">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 13h8V3H3v10Zm10 8h8V11h-8v10ZM3 21h8v-6H3v6Zm10-18v6h8V3h-8Z"/></svg>
+        <span>대시보드</span>
+      </button>
+      <button class="sb-item" data-tab="analysis">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+        <span>수리 분석</span>
+      </button>
+      <button class="sb-item" data-tab="shipping">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>
+        <span>출고 목록</span>
+      </button>
+      <button class="sb-item" data-tab="fwreq">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>
+        <span>외부 작업 요청</span> <span class="badge" data-fwcnt="fwreq" style="background:var(--text-3)"></span>
+      </button>
+      <button class="sb-item" data-tab="fwship">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>
+        <span>외부 작업 출고</span>
+      </button>
+      <button class="sb-item" data-tab="inspreq">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        <span>검사 요청</span> <span class="badge" data-ircnt style="background:#d97706"></span>
+      </button>
+      <button class="sb-item" data-tab="unrepair">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5"/><path d="M8 21H3v-5"/><path d="M21 3 3 21"/><path d="M21 16v5h-5"/><path d="M3 8V3h5"/></svg>
+        <span>수리 불가</span>
+      </button>
+      <button class="sb-item" data-tab="t2n">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+        <span>불량 분석</span>
+      </button>
+      <button class="sb-item" data-tab="reentry">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+        <span>재인입 추적</span>
+      </button>
+      <button class="sb-item" data-tab="cost">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+        <span>비용 비교</span>
+      </button>
+      <button class="sb-item" data-tab="parts">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+        <span>부품 현황</span>
+      </button>
+      <button class="sb-item" data-tab="partprice">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+        <span>부품 단가</span>
+      </button>
+      <button class="sb-item" data-tab="alerts">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+        <span>알림 센터</span>
+        <span class="badge" id="sb-alert-badge">3</span>
+      </button>
+    </nav>
+    <div class="sb-foot">
+      <button class="sb-theme" id="theme-toggle">
+        <svg class="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+        <span>라이트 모드</span>
+      </button>
+    </div>
+  </aside>
+
+  <!-- ═════════════ Main ═════════════ -->
+  <main class="main">
+
+    <!-- Header -->
+    <header class="header">
+      <div>
+        <h1>AS 현황 대시보드</h1>
+        <div class="subtitle">논배터리 태블릿 재작업 관리 시스템</div>
+      </div>
+      <div class="header-actions">
+        <div class="update-info">
+          <span class="dot"></span>
+          <span>최근 업데이트: <span id="last-update">—</span></span>
+        </div>
+        <button class="btn-export" id="btn-export">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          엑셀 내보내기
+        </button>
+      </div>
+    </header>
+
+    <!-- Filter bar -->
+    <div class="filter-bar onerow">
+      <!-- 기간 세그먼트 -->
+      <div class="seg">
+        <button class="seg-btn active" data-period="all">전체</button>
+        <button class="seg-btn" data-period="thisMonth">이번 달</button>
+        <button class="seg-btn" data-period="lastMonth">지난 달</button>
+      </div>
+      <!-- 날짜 직접 지정 -->
+      <div class="fb-date">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+        <input type="date" id="f-date-from">
+        <span class="sep">~</span>
+        <input type="date" id="f-date-to">
+      </div>
+      <span class="fb-div"></span>
+      <!-- 출고연도 -->
+      <select id="f-year" class="fb-sel" title="출고연도"><option value="all">연도 전체</option></select>
+      <!-- 출고분기 칩 -->
+      <div class="cgroup" id="cg-quarter">
+        <button class="chip2 active" data-quarter="all">전체</button>
+        <button class="chip2" data-quarter="Q1">Q1</button>
+        <button class="chip2" data-quarter="Q2">Q2</button>
+        <button class="chip2" data-quarter="Q3">Q3</button>
+        <button class="chip2" data-quarter="Q4">Q4</button>
+      </div>
+      <span class="fb-div"></span>
+      <!-- 기종 칩 -->
+      <div class="cgroup" id="cg-model">
+        <button class="chip2 active" data-model="all">전체</button>
+        <button class="chip2" data-model="S2PRO_N">S2PRO_N</button>
+        <button class="chip2" data-model="S2_N">S2_N</button>
+        <button class="chip2" data-model="S2PRO">S2PRO</button>
+        <button class="chip2" data-model="S2">S2</button>
+        <button class="chip2" data-model="T2N">T2N</button>
+      </div>
+      <span class="fb-div"></span>
+      <!-- 수리유형 칩 -->
+      <div class="cgroup" id="cg-worktype">
+        <button class="chip2 active" data-worktype="all">전체</button>
+        <button class="chip2" data-worktype="single">단일</button>
+        <button class="chip2" data-worktype="multi">복합</button>
+      </div>
+      <!-- 시리얼 검색 (고정폭) -->
+      <div class="fb-search">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="text" id="f-serial" placeholder="시리얼 검색">
+      </div>
+      <!-- 조회 / 초기화 (한 묶음 — 줄바꿈 시에도 함께 이동) -->
+      <div class="fb-actions">
+        <button class="btn-search" id="btn-search">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          조회
+        </button>
+        <button class="btn-reset" id="btn-reset">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12a9 9 0 1 0 9-9"/><polyline points="3 4 3 9 8 9"/></svg>
+          초기화
+        </button>
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <button class="tab active" data-tab="dashboard">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 13h8V3H3v10Zm10 8h8V11h-8v10ZM3 21h8v-6H3v6Zm10-18v6h8V3h-8Z"/></svg>
+        대시보드
+      </button>
+      <button class="tab" data-tab="analysis">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+        수리 분석
+      </button>
+      <button class="tab" data-tab="shipping">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>
+        출고 목록
+      </button>
+      <button class="tab" data-tab="fwreq"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg> 외부 작업 요청 <span class="badge" data-fwcnt="fwreq" style="background:var(--text-3)"></span></button>
+      <button class="tab" data-tab="fwship"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg> 외부 작업 출고</button>
+      <button class="tab" data-tab="inspreq">✅ 검사 요청 <span class="badge" data-ircnt style="background:#d97706"></span></button>
+      <button class="tab" data-tab="unrepair">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5"/><path d="M8 21H3v-5"/><path d="M21 3 3 21"/><path d="M21 16v5h-5"/><path d="M3 8V3h5"/></svg>
+        수리 불가
+      </button>
+      <button class="tab" data-tab="t2n">📱 불량 분석</button>
+      <button class="tab" data-tab="reentry">🔁 재인입 추적</button>
+      <button class="tab" data-tab="cost">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
+        비용 비교
+      </button>
+      <button class="tab" data-tab="parts">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+        부품 현황
+      </button>
+      <button class="tab" data-tab="partprice">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+        부품 단가
+      </button>
+      <button class="tab" data-tab="alerts">
+        <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+        알림 센터
+        <span class="badge" id="tab-alert-badge">3</span>
+      </button>
+    </div>
+
+    <!-- ─── Loading state ─── -->
+    <div id="loading" class="loading">
+      <div class="spinner"></div>
+      <span>데이터 불러오는 중...</span>
+    </div>
+
+    <!-- ════════ Tab: Dashboard ════════ -->
+    <div class="tab-pane active" id="pane-dashboard" hidden>
+      <!-- KPI Cards -->
+      <div class="kpi-grid" id="kpi-cards"></div>
+
+
+      <!-- Row 1: 도넛 + 월별 콤보 -->
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 1 10 10H12V2Z" fill="currentColor"/></svg>
+            수리 항목 분포
+            <span class="right" id="dist-total">총 0건</span>
+          </div>
+          <div class="dist-card">
+            <div class="chart-wrap donut-wrap" style="height:240px">
+              <canvas id="chart-dist"></canvas>
+            </div>
+            <div class="dist-legend" id="dist-legend"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m7 14 4-4 4 4 5-5"/></svg>
+            월별 AS 비용 &amp; 건수 추이
+          </div>
+          <div class="chart-wrap"><canvas id="chart-monthly"></canvas></div>
+        </div>
+      </div>
+
+      <!-- Row 2: 제조년월별 + 비용 구조 -->
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+            제조년월별 작업 추이
+          </div>
+          <div class="chart-wrap"><canvas id="chart-yymm"></canvas></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">비용 구조 분석</div>
+          <div class="dist-card">
+            <div class="chart-wrap donut-wrap" style="height:240px">
+              <canvas id="chart-cost-struct"></canvas>
+              <div class="donut-center">
+                <div class="v" id="cost-struct-total">0만원</div>
+                <div class="l">총 비용</div>
+              </div>
+            </div>
+            <div class="dist-legend" id="cost-struct-legend"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Row 3: 복잡도 + Top 5 -->
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            수리 복잡도 분석
+          </div>
+          <div id="complexity-bars" style="padding:8px 0"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 4 22h16L12 2Z"/><line x1="12" y1="9" x2="12" y2="14"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            고장 원인 Top 5
+          </div>
+          <div class="top-list" id="top-causes"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════ Tab: Analysis ════════ -->
+    <div class="tab-pane" id="pane-analysis" hidden>
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-title">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="9" y2="18"/></svg>
+          제조분기별 물량 분포
+        </div>
+        <div class="chart-wrap" style="height:240px"><canvas id="chart-quarter"></canvas></div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-title">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+            수리유형별 AS 비용 비중
+          </div>
+          <div class="chart-wrap" style="height:280px"><canvas id="chart-worktype"></canvas></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            출고 요일별 히트맵
+          </div>
+          <div class="heatmap" id="heatmap-weekly"></div>
+        </div>
+      </div>
+
+
+    </div>
+
+    <!-- ════════ Tab: Shipping ════════ -->
+    <div class="tab-pane" id="pane-shipping" hidden>
+      <div class="grid-4" id="ship-kpi"></div>
+      <div class="card">
+        <div class="card-title" style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+          <span style="display:inline-flex;align-items:center;gap:8px;">
+            <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>
+            출고 목록
+          </span>
+          <!-- ⭐ v2.74: 페이지당 조회 건수 선택 (티오더 요청 — 최대 '전체 보기') -->
+          <select id="ship-page-size" onchange="setShippingPageSize(this.value)" style="height:30px;padding:0 8px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font-size:12.5px;">
+            <option value="20">20개씩 보기</option>
+            <option value="50">50개씩 보기</option>
+            <option value="100">100개씩 보기</option>
+            <option value="200">200개씩 보기</option>
+            <option value="all">전체 보기</option>
+          </select>
+        </div>
+        <div class="table-wrap">
+          <table class="data" id="ship-table">
+            <thead>
+              <tr>
+                <th style="width:40px">No</th>
+                <th>시리얼번호</th>
+                <th>기종</th>
+                <th>수리항목</th>
+                <th>출고일</th>
+                <th>처리일</th>
+                <th style="text-align:right">청구금액</th>
+                <th style="text-align:center;width:90px">외관 상태</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div id="ship-pagination" class="pagination"></div>
+      </div>
+
+    </div>
+
+    <!-- ════════ Tab: 외부 작업 요청 (v2.82) ════════ -->
+    <div class="tab-pane" id="pane-fwreq" hidden>
+      <div class="grid-4" id="fwreq-kpi" style="grid-template-columns:repeat(3,1fr)"></div>
+      <div class="card">
+        <div class="card-title">외부 작업 요청 (펌웨어·시리얼 작업)</div>
+        <div class="table-wrap">
+          <table class="data" id="fwreq-table">
+            <thead><tr><th>요청일</th><th>기종</th><th>작업</th><th>입고일</th><th style="text-align:right">대수</th><th>상태</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════ Tab: 외부 작업 출고 (v2.82) ════════ -->
+    <div class="tab-pane" id="pane-fwship" hidden>
+      <div class="grid-4" id="fwship-kpi" style="grid-template-columns:repeat(2,1fr)"></div>
+      <div class="card">
+        <div class="card-title">외부 작업 출고 (펌웨어·시리얼 작업)</div>
+        <div class="table-wrap">
+          <table class="data" id="fwship-table">
+            <thead><tr><th>요청일</th><th>기종</th><th>작업</th><th>입고일</th><th>출고일</th><th style="text-align:right">대수</th><th style="text-align:right">금액</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════ Tab: 검사 결과 · 수리 승인 (v2.90) ════════ -->
+    <div class="tab-pane" id="pane-inspreq" hidden>
+      <div class="grid-4" id="inspreq-kpi" style="grid-template-columns:repeat(4,1fr)"></div>
+      <div class="card">
+        <div class="card-title">검사 요청</div>
+        <div style="font-size:12.5px;color:var(--text-3);margin:-4px 0 10px">검사가 끝난 기기의 검사 내역과 예상 수리 공임비입니다. [수리 승인] 또는 [수리 안 함]을 눌러 주세요. [내역서 보기]로 검사 내역을 확인할 수 있습니다.</div>
+        <div class="table-wrap">
+          <table class="data" id="inspreq-table">
+            <thead><tr><th>검사일</th><th>기종</th><th>시리얼번호</th><th>수리 필요 항목</th><th style="text-align:right">예상 공임비</th><th>상태</th><th></th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════ Tab: 수리 불가 (교품 처리) ════════ -->
+    <div class="tab-pane" id="pane-reentry" hidden>
+      <div class="kpi-grid" id="reentry-kpis" style="margin-bottom:16px;"></div>
+      <div class="card">
+        <div class="card-title">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+          재인입(재전달) 기기 추적
+          <span class="right" id="reentry-count" style="font-weight:700;">—</span>
+        </div>
+        <div style="padding:0 16px 4px;font-size:11.5px;color:var(--text-3);line-height:1.6;">
+          💡 출고 후 다시 전달된 기기를 <b>시리얼별로 묶어</b> 회차·사유와 함께 추적합니다 —
+          <b style="color:#ef4444;">반복 수리</b>(직전에 수리한 항목만 다시 수리) · <b style="color:#8b5cf6;">다른 부위 고장</b>(직전에 없던 항목 수리 · 함께 수리 포함) · <b style="color:#d97706;">고객 과실</b>(파손·침수 등 · 같은 부위라도)
+        </div>
+        <div id="reentry-body" style="padding:8px 16px 16px;"></div>
+      </div>
+    </div>
+
+    <div class="tab-pane" id="pane-unrepair" hidden>
+      <div class="card">
+        <div class="card-title">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3h5v5"/><path d="M8 21H3v-5"/><path d="M21 3 3 21"/><path d="M21 16v5h-5"/><path d="M3 8V3h5"/></svg>
+          수리 불가 처리
+          <span class="right" id="exchange-count" style="font-weight:700;">—</span>
+        </div>
+        <div style="padding:0 16px 4px;font-size:11.5px;color:var(--text-3);line-height:1.6;">
+          💡 AS 비용이 <b>새 제품 구매가를 초과</b>하는 것으로 판정되는 경우 <b>수리 불가</b>로 처리됩니다. 아래는 수리 불가 처리된 기기 목록입니다.
+        </div>
+        <div id="exchange-model-filter" style="padding:8px 16px 0;display:flex;gap:6px;flex-wrap:wrap;"></div>
+        <div class="table-wrap">
+          <table class="data" id="exchange-table">
+            <thead><tr><th style="width:40px">No</th><th>시리얼번호</th><th>기종</th><th>사유 (필요 작업)</th><th>점검일</th></tr></thead>
+            <tbody id="exchange-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════ Tab: Cost ════════ -->
+    <div class="tab-pane" id="pane-cost" hidden>
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-title">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+          논배터리 태블릿 1대 제작 비용 (기종별) <span class="right">실제 작업한 건별 공임 + 부품비 기준</span>
+        </div>
+        <div style="padding:0 16px 4px;font-size:11.5px;color:var(--text-3);line-height:1.6;">
+          💡 입고된 기기를 논배터리로 만들 때 함께 한 작업(LCD 교체, PCB 교체 등)까지 포함한 실제 비용입니다. 상단 기간, 기종 필터가 적용됩니다.
+        </div>
+        <div class="table-wrap">
+          <table class="data">
+            <thead><tr><th>기종</th><th>논배터리화 대수</th><th>공임 합계</th><th>부품비 합계</th><th>총 비용</th><th>대당 비용</th><th>새제품 대비</th></tr></thead>
+            <tbody id="unit-cost-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-title">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          논배터리 AS 비용 vs 새제품 <span class="right">새제품 단가 140,000원 기준, 실제 건별 공임 + 부품비</span>
+        </div>
+        <div id="nb-model-chips" style="padding:0 16px 10px;display:flex;gap:6px;flex-wrap:wrap;"></div>
+        <div class="grid-3">
+          <div class="cost-box">
+            <div class="icon-line">새제품 구입 시</div>
+            <div class="v" id="cost-new">—</div>
+            <div class="sub" id="cost-new-sub">—</div>
+          </div>
+          <div class="cost-box">
+            <div class="icon-line">논배터리 AS 비용</div>
+            <div class="v" id="cost-as">—</div>
+            <div class="sub" id="cost-as-sub">—</div>
+          </div>
+          <div class="cost-box highlight">
+            <div class="icon-line">절감액</div>
+            <div class="v" id="cost-save">—</div>
+            <div class="pct-pill" id="cost-save-pct">— 절감</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-title">
+          업체별 수리비 비교
+          <span class="right">PCB 교체·LCD 교체·MB수리만 집계 · 논배터리 제외 · <span id="ven-count">0</span>건 기준</span>
+        </div>
+        <div class="grid-3">
+          <div class="cost-box">
+            <div class="icon-line">📋 태클라스트 예상</div>
+            <div class="v" id="ven-est">—</div>
+            <div class="sub">PCB 72,000 / LCD 65,000 / MB 23,000<br><span style="color:var(--text-3);font-size:11px;">+ 세척비 7,000 / S/W 설치 3,000 / 필름 부착 5,000원 (건당)</span></div>
+          </div>
+          <div class="cost-box">
+            <div class="icon-line">👤 폼즈 AS 비용</div>
+            <div class="v" id="ven-actual">—</div>
+            <div class="sub" id="ven-actual-sub">—</div>
+          </div>
+          <div class="cost-box highlight">
+            <div class="icon-line">절감액</div>
+            <div class="v" id="ven-save">—</div>
+            <div class="pct-pill" id="ven-save-pct">— 절감</div>
+          </div>
+        </div>
+        <div class="chart-wrap" style="height:300px;margin-top:14px"><canvas id="chart-vendor"></canvas></div>
+        <div style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--border);font-size:10.5px;color:var(--text-3);line-height:1.6;">
+          ※ 한 건당 표준 부품만 산정 (부품 불량으로 인한 추가 사용량 제외)<br>
+          ※ 일부 작업(Wi-Fi 등)은 공임 미책정으로 비용에 미반영
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="m7 14 4-4 4 4 5-5"/></svg>
+          월별 누적 절감액 추이
+          <span class="right" id="savings-total" style="font-weight:700;color:#10b981;">—</span>
+        </div>
+        <div style="padding:0 16px 4px;font-size:11.5px;color:var(--text-3);line-height:1.6;">
+          💡 매달 절감액을 누적한 그래프입니다. <span style="color:#8b5cf6;font-weight:600;">논배터리 AS 절감</span>(vs 새제품)과 <span style="color:#10b981;font-weight:600;">업체별 수리비 절감</span>(vs 태클라스트)을 따로 표시합니다.
+        </div>
+        <div class="chart-wrap"><canvas id="chart-savings"></canvas></div>
+      </div>
+    </div>
+
+    <!-- ════════ Tab: 부품 단가 (고객사 입력 → 기종별 작업 부품비 자동 계산) ════════ -->
+    <div class="tab-pane" id="pane-partprice" hidden>
+      <div class="card" style="margin-bottom:14px">
+        <div class="card-title">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41 13.42 20.58a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82Z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+          부품별 단가 입력
+          <span class="right"><button id="pp-save-btn" onclick="savePartPrices()" style="cursor:pointer;font-size:12.5px;font-weight:700;padding:6px 14px;border-radius:8px;border:0;background:var(--accent,#2563eb);color:#fff;">저장</button></span>
+        </div>
+        <div style="padding:0 16px 8px;font-size:11.5px;color:var(--text-3);line-height:1.6;">
+          💡 부품 1개 단가(원, VAT 별도)를 입력하고 저장하면 아래 기종별 작업 부품비가 다시 계산되어 비용 비교와 1대 제작 비용에 반영됩니다.
+        </div>
+        <div class="table-wrap">
+          <table class="data">
+            <thead><tr><th>기종</th><th>부품명</th><th style="width:180px">단가 (원)</th></tr></thead>
+            <tbody id="pp-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">
+          기종별 작업 부품비 (자동 계산 결과)
+          <span class="right">1건 기준, 공임 제외</span>
+        </div>
+        <div class="table-wrap">
+          <table class="data">
+            <thead><tr><th>기종</th><th>논배터리</th><th>파워보드 교체</th><th>PCB 교체</th><th>LCD 교체</th><th>백커버 교체</th><th>필름 (1건 1회)</th></tr></thead>
+            <tbody id="pp-model-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════ Tab: Parts (부품 현황) ════════ -->
+    <div class="tab-pane" id="pane-parts" hidden>
+      <div class="card">
+        <div class="card-title">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 12V8H6a2 2 0 0 1-2-2c0-1.1.9-2 2-2h12v4"/><path d="M4 6v12c0 1.1.9 2 2 2h14v-4"/><path d="M18 12a2 2 0 0 0-2 2c0 1.1.9 2 2 2h4v-4h-4Z"/></svg>
+          재고 현황
+        </div>
+        <div style="padding:0 16px 4px;font-size:11.5px;color:var(--text-3);line-height:1.6;">
+          💡 현재 보유 중인 부품 재고입니다. 기종별로 묶어서 보여드려요.
+        </div>
+        <div id="parts-stock-list" style="padding:6px 16px 16px;display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:4px 24px;"></div>
+      </div>
+
+      <div class="card" style="margin-top:16px;">
+        <div class="card-title">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/></svg>
+          건별 사용 부품
+          <span class="right" id="parts-entries-count" style="font-weight:700;">—</span>
+        </div>
+        <div style="padding:0 16px 4px;font-size:11.5px;color:var(--text-3);line-height:1.6;">
+          💡 출고된 각 기기에 사용된 부품 내역입니다. <b style="color:#3b82f6;">2026-07-03 출고분부터 제공</b> — 이전 출고분은 구 기록 체계로 부품 상세가 제공되지 않습니다.
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;padding:6px 16px 10px;flex-wrap:wrap;">
+          <select id="pe-model" onchange="renderPartsEntries()" style="height:32px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font-size:12.5px;">
+            <option value="">기종 전체</option>
+          </select>
+          <select id="pe-part" onchange="renderPartsEntries()" style="height:32px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font-size:12.5px;max-width:260px;">
+            <option value="">부품 전체</option>
+          </select>
+          <button onclick="exportPartsEntriesCSV()" style="height:32px;padding:0 14px;border:none;border-radius:8px;background:#10b981;color:#fff;font-size:12.5px;font-weight:600;cursor:pointer;">⬇ 엑셀 내보내기</button>
+        </div>
+        <div class="table-wrap">
+          <table class="data" id="parts-entries-table">
+            <thead><tr><th>시리얼</th><th>기종</th><th>출고일</th><th>수리 항목</th><th>사용 부품</th></tr></thead>
+            <tbody id="parts-entries-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ════════ Tab: Alerts ════════ -->
+    <!-- ════════ Tab: T2N 품질 (v2.75h — 대시보드 카드에서 정식 탭으로 승격) ════════ -->
+    <div class="tab-pane" id="pane-t2n" hidden>
+      <div class="card" id="t2n-quality-card" style="margin-bottom:16px;">
+        <div class="card-title">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12" y2="18.01"/></svg>
+          T2N 불량 분석
+          <span class="right" id="t2n-q-total"></span>
+        </div>
+        <div id="t2n-quality-body"></div>
+      </div>
+    </div>
+
+    <div class="tab-pane" id="pane-alerts" hidden>
+      <div class="filter-bar" style="margin-bottom:14px">
+        <button class="chip active" data-alert="all">전체</button>
+        <button class="chip" data-alert="urgent">긴급</button>
+        <button class="chip" data-alert="warn">경고</button>
+        <button class="chip" data-alert="info">정보</button>
+      </div>
+      <div class="alert-list" id="alert-list"></div>
+    </div>
+
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ═══════════════════════════════════════════════════════════════
+ *  CONFIG  
+ *  ── 토리님: 아래 APPS_SCRIPT_URL 을 본인의 Web App URL 로 교체하세요.
+ *     예: 'https://script.google.com/macros/s/AKfy...../exec'
+ *  ── DEMO_MODE = true 로 두면 오프라인 mock 데이터로 동작합니다.
+ * ═════════════════════════════════════════════════════════════ */
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycby4q1TNBU87K2LBDJAGrpBNlwBn4wsBIxDZKCUq_wdTnheLULUuQXipq8QNyDV2e7xyZw/exec';   // ⭐ v2.72b: 고객사 GAS 배포 불안정(익명 load 404) → 검증된 사내 GAS 배포로 통합 (client=1 경로가 민감정보 제거)
+const DEMO_MODE = APPS_SCRIPT_URL.startsWith('__');
+
+/* 부품 단가 (업체 비교용) - 토리님이 제공한 시안 그대로 */
+const VENDOR_PRICE = {
+  '태클라스트': { 'PCB 교체':72000, 'LCD 교체':65000, 'MB수리':23000 },
+};
+/* 새제품 단가 */
+const NEW_UNIT_PRICE = 140000;
+/* 미출고 알림 기준 (등록 후 N일 이상 미출고시 알림) */
+const STALE_DAYS = 14;
+
+/* ═══════════════════════════════════════════════════════════════
+ *  STATE
+ * ═════════════════════════════════════════════════════════════ */
+const state = {
+  raw: null,        // 원본 데이터
+  filtered: [],     // 필터링된 entries
+  filteredShip: [], // 필터링된 출고이력
+  filter: {
+    period: 'all',
+    quarter: 'all',
+    year: 'all',
+    dateFrom: '',
+    dateTo: '',
+    model: 'all',
+    yymm: 'all',
+    worktype: 'all',
+    serial: '',
+  },
+  charts: {},       // Chart.js 인스턴스
+  alerts: [],
+  alertFilter: 'all',
+  shippingPage: 1,
+  filteredSpecial: [], // 외부 작업 요청 건(필터 적용)
+  spOpen: {},
+  shippingPageSize: 20,
+};
+
+/* ═══════════════════════════════════════════════════════════════
+ *  UTILS
+ * ═════════════════════════════════════════════════════════════ */
+const fmt = {
+  num: n => Number(n||0).toLocaleString('ko-KR'),
+  won: n => Number(n||0).toLocaleString('ko-KR') + '원',
+  pct: (n, total) => total > 0 ? ((n/total)*100).toFixed(1)+'%' : '0%',
+  date: d => {
+    if(!d) return '-';
+    try {
+      const dt = new Date(d);
+      if(isNaN(dt)) return String(d).slice(0,10);
+      return dt.toISOString().slice(0,10);
+    } catch { return '-'; }
+  },
+  ym: d => {
+    try {
+      const dt = new Date(d);
+      return `${dt.getFullYear()}-${String(dt.getMonth()+1).padStart(2,'0')}`;
+    } catch { return ''; }
+  },
+};
+
+/* 시리얼번호에서 제조년월 추출 (TO + YYMM 패턴) */
+function extractYYMM(serial) {
+  if(!serial) return null;
+  const s = String(serial).toUpperCase();
+  if(!s.startsWith('T')) return null;
+  // T + 4자리 YYMM 형태 가정 (예: T2410xxxx → 24년 10월)
+  const m = s.match(/^T\w?(\d{4})/);
+  if(!m) return null;
+  const yy = m[1].slice(0,2);
+  const mm = m[1].slice(2,4);
+  if(parseInt(mm) < 1 || parseInt(mm) > 12) return null;
+  return `20${yy}-${mm}`;
+}
+
+/* 분기 추출 */
+function getQuarter(d) {
+  try {
+    const dt = new Date(d);
+    return 'Q' + (Math.floor(dt.getMonth()/3) + 1);
+  } catch { return ''; }
+}
+
+/* 요일·주차 (한 달 내 1~4주차) */
+function getWeekday(d) { return new Date(d).getDay(); } // 0=일 ~ 6=토
+function getWeekOfMonth(d) {
+  const dt = new Date(d);
+  return Math.min(4, Math.ceil(dt.getDate()/7));
+}
+
+/* 부품비 계산 — 두 함수로 분리
+   - partsValue(entry):  실제 부품 가치 (절감액·비교 산정용)
+   - partsBilled(entry): 청구 대상 부품비 (현재 정책 0원, 미래 자비분만)
+   2026-04-29 정책: 모든 부품 = 티오더 사전 지급분 → partsBilled = 0
+   미래 자비 구매 시: 재고 시트 'source' 필드 기반 FIFO 분리 활성화 */
+/* ⭐ 기종명 정규화 — 언더스코어/공백/하이픈/대소문자 차이 무시
+   "S2PRO_N" / "S2PRON" / "s2pro n" → 모두 "S2PRON" 으로 통일 매칭 */
+function normalizeModel(m) {
+  return String(m || '').trim().toUpperCase().replace(/[_\s\-]/g, '');
+}
+
+/* modelParts를 정규화된 키로 변환 (한 번 만들어 캐시) */
+function getNormalizedModelParts() {
+  const ps = (state.raw && state.raw.priceSettings) || {};
+  const mp = ps.modelParts || {};
+  // raw 객체가 바뀌면 다시 생성
+  if(window._nmpCache && window._nmpCacheRef === mp) return window._nmpCache;
+  const result = {};
+  for(const [model, parts] of Object.entries(mp)) {
+    result[normalizeModel(model)] = parts;
+  }
+  window._nmpCache = result;
+  window._nmpCacheRef = mp;
+  return result;
+}
+
+function partsValue(entry) {
+  if(!entry) return 0;
+  const nmp = getNormalizedModelParts();
+  const modelPrice = nmp[normalizeModel(entry.model)];
+  if(!modelPrice) return 0;
+  const works = entry.works || [];
+  const base = works.reduce((sum, w) => sum + (Number(modelPrice[w === 'nonbat_full' ? 'nonbat' : w]) || 0), 0);
+  // ⭐ v2.75i: 공통(1건 1회) 부품비 — 필름류처럼 작업과 무관하게 1건당 1회 (복합 수리 이중 계산 방지)
+  return base + (works.length ? (Number(modelPrice._common) || 0) : 0);
+}
+function partsBilled(entry) {
+  return 0;
+}
+function partsCost(entry) { return partsBilled(entry); }
+
+/* 수리항목 한글 이름 매핑 */
+const WORK_KO = {
+  // ⭐ v2.75e: nonbat = 예나 지금이나 '논배터리(백커버 포함)' — 과거 데이터와 표기 일관.
+  //   2026-09 단가 개편으로 신설된 '백커버 미포함(커버 재사용)'만 새 키 nonbat_nc.
+  pcb:'PCB 교체', panel:'LCD 교체', board:'MB수리', nonbat:'논배터리',
+  nonbat_nc:'파워보드 교체', nonbat_full:'논배터리',   // ⭐ v2.75o: 파워보드 교체로 명칭 변경 (구 '논배터리 백커버 미포함')
+  battery:'배터리 교체', lcd:'LCD 교체', mb:'MB수리',
+  cover:'백커버 교체', etc:'기타작업'   // ⭐ v2.75b: 백커버(신설)·기타 작업 표기
+};
+function workName(k) { return WORK_KO[k] || k; }
+// ⭐ v2.75o: 과거 출고 로그에 문자열로 저장된 구 명칭 표기 교정
+function fixWorkStr(x) { return String(x || '').replace(/논배터리\(커버X\)/g, '파워보드').replace(/논배\(미포함\)/g, '파워보드').replace(/논배터리\(백커버 미포함\)/g, '파워보드 교체'); }
+
+/* Toast */
+function toast(msg, kind='') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show ' + (kind||'');
+  clearTimeout(t._timer);
+  t._timer = setTimeout(()=>t.classList.remove('show'), 2200);
+}
+
+/* ═══════════════════════════════════════════════════════════════
+ *  DATA LOADING
+ * ═════════════════════════════════════════════════════════════ */
+async function loadData() {
+  if(DEMO_MODE) {
+    return generateDemoData();
+  }
+  // ⭐ v2.73: GitHub CDN 채널 1순위 — 서버가 5분마다 발행해둔 client.json(민감정보 제거본)을
+  //   CDN에서 즉시 읽음(~1초). 신선도 20분 초과·실패 시 GAS 압축 fetch → JSONP 순 폴백.
+  let resp = null;
+  if(typeof fetch === 'function' && typeof DecompressionStream === 'function') {
+    try { resp = await loadViaGitHub(); } catch(e) {
+      resp = null;
+      // v2.95a: 이미 화면에 데이터가 있으면 서버(GAS)로 넘기지 않고 그대로 두고 다음 주기에 (401 = 접속 링크 다시 필요)
+      if(_clientKey() && state.raw) throw e.message === 'gh http 401' ? new Error(NO_KEY_MSG) : e;
+    }
+    if(!resp) { try { resp = await loadViaFetchZ(); } catch(e) { resp = null; } }
+  }
+  if(!resp) { try { resp = await loadJSONP(); } catch(e) { if(_clientKey()) throw e; } }
+  if(!resp || resp.ok !== true) {
+    if(!_clientKey() || (resp && resp.error === 'auth')) throw new Error(NO_KEY_MSG);
+    throw new Error(resp && resp.error ? resp.error : '서버 응답이 비정상입니다');
+  }
+  return resp.data;
+}
+
+// v2.95: 접속 링크 — 주소 #k=<키>를 이 기기에 저장(주소창에 그대로 둬 즐겨찾기로 열리게 — 2026-12-02 민규님 결정). 데이터는 Worker(Bearer)로, GAS 폴백은 auth 값으로.
+const NO_KEY_MSG = '접속 링크가 필요합니다. 폼즈 담당자에게 받은 링크로 열어 주세요.';
+const DATA_BASE = 'https://as-api.formskorea.workers.dev';   // 실제 Worker 주소는 배포 때
+function _clientKey() {
+  const m = /[#&]k=([^&]+)/.exec(location.hash);
+  if(m) {
+    try { localStorage.setItem('va_ck', decodeURIComponent(m[1])); } catch(e) {}
+  }
+  try { return localStorage.getItem('va_ck') || ''; } catch(e) { return ''; }
+}
+const _withAuth = o => { const k = _clientKey(); return k ? Object.assign(o, { auth: k }) : o; };
+const _authQS = () => { const k = _clientKey(); return k ? '&auth=' + encodeURIComponent(k) : ''; };
+
+// ⭐ v2.73: GitHub 데이터 채널 — 사내전산과 같은 구조. 2분 버킷 캐시 + 429 시 10분 쿨다운.
+const PUBLIC_RAW = 'https://raw.githubusercontent.com/tori-forms/forms-as/data/data';   // shortcut: 이전 기간용, 잠금 때 삭제
+const GH_FRESH_MS = 20 * 60 * 1000;   // 발행 20분 초과분은 낡은 것으로 보고 GAS 폴백
+async function loadViaGitHub() {
+  if(window._ghSkipUntil && Date.now() < window._ghSkipUntil) throw new Error('gh cooldown');
+  const bucket = Math.floor(Date.now() / 120000);
+  const key = _clientKey();
+  const res = key   // v2.95a: Worker 주소는 고정 + no-store (주소가 바뀔 때마다 사전 확인 요청이 새로 나가지 않게)
+    ? await fetch(DATA_BASE + '/d/client.json', { headers: { Authorization: 'Bearer ' + key }, cache: 'no-store' })
+    : await fetch(PUBLIC_RAW + '/client.json?t=' + bucket);
+  if(!res.ok) {
+    if(res.status === 429) window._ghSkipUntil = Date.now() + 600000;
+    throw new Error('gh http ' + res.status);
+  }
+  const obj = await res.json();
+  if(!obj || !obj._z) throw new Error('gh format');
+  if(obj.t && (Date.now() - Number(obj.t)) > GH_FRESH_MS) throw new Error('gh stale');
+  const bytes = Uint8Array.from(atob(obj._z), c => c.charCodeAt(0));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const jsonTxt = await new Response(stream).text();
+  const parsed = JSON.parse(jsonTxt);
+  if(!parsed || parsed.ok !== true) throw new Error('gh payload');
+  return parsed;
+}
+
+async function loadViaFetchZ() {
+  const r = await fetch(APPS_SCRIPT_URL + '?action=load&client=1&fmt=2' + _authQS(), { method:'GET', redirect:'follow' });
+  const txt = await r.text();
+  const obj = JSON.parse(txt);
+  if(obj && obj._z) {
+    const bytes = Uint8Array.from(atob(obj._z), c => c.charCodeAt(0));
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+    const jsonTxt = await new Response(stream).text();
+    return JSON.parse(jsonTxt);
+  }
+  return obj;
+}
+
+function loadJSONP() {
+  return new Promise((resolve, reject) => {
+    const cb = '__cb_' + Date.now() + '_' + Math.floor(Math.random()*1000);
+    let timer;
+    const cleanup = () => {
+      delete window[cb];
+      if(s.parentNode) s.parentNode.removeChild(s);
+      if(timer) clearTimeout(timer);
+    };
+    window[cb] = (data) => { cleanup(); resolve(data); };
+    const s = document.createElement('script');
+    s.src = APPS_SCRIPT_URL + '?action=load&client=1&callback=' + cb + _authQS();
+    s.onerror = () => { cleanup(); reject(new Error('스크립트 로드 실패 — Apps Script URL 확인 필요')); };
+    document.head.appendChild(s);
+    // 60초 타임아웃 (GAS 콜드스타트 방어)
+    timer = setTimeout(() => { cleanup(); reject(new Error('서버 응답 타임아웃 (60초)')); }, 60000);
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════════
+ *  DEMO DATA (토리님이 보여주신 시안 수치와 일치하도록 생성)
+ *  실제 운영 시에는 APPS_SCRIPT_URL 을 설정하면 자동으로 실데이터 사용
+ * ═════════════════════════════════════════════════════════════ */
+function generateDemoData() {
+  const workers = ['김철수','이영희','박민준','정수진','최영수'];
+  const models = ['S2_N','S2PRO_N'];
+  const workTypes = ['nonbat','panel','pcb','board'];
+  const entries = [];
+
+  // 약 107건 생성 (시안: 총 작업 수량 107건)
+  let id = 1000;
+  const now = new Date('2026-04-23');
+  // 6개월 분포: 11월(45), 12월(58), 1월(72), 2월(65), 3월(78), 4월(107)
+  const monthCounts = [
+    {ym:'2025-11', cnt:13}, {ym:'2025-12', cnt:14},
+    {ym:'2026-01', cnt:16}, {ym:'2026-02', cnt:14},
+    {ym:'2026-03', cnt:18}, {ym:'2026-04', cnt:32},
+  ];
+
+  monthCounts.forEach(({ym,cnt}) => {
+    for(let i=0; i<cnt; i++) {
+      const works = ['nonbat'];
+      const r = Math.random();
+      // 복합수리 비율 ~71%
+      if(r < 0.31) works.push('panel');
+      if(r < 0.15 || (r > 0.5 && r < 0.65)) works.push('pcb');
+      if(r > 0.95) works.push('board');
+
+      const model = Math.random() < 0.55 ? 'S2PRO_N' : 'S2_N';
+      // 시리얼: T + YY + MM + 5자리 일련번호 + _N
+      const yymmRoot = (parseInt(ym.slice(2,4)) - Math.floor(Math.random()*2)) + '' + String(Math.floor(Math.random()*12)+1).padStart(2,'0');
+      const serial = 'T' + yymmRoot + String(Math.floor(Math.random()*99999)).padStart(5,'0') + '_N';
+
+      // 비용 계산: 논배터리 30k + LCD 95k + PCB 110k + MB 130k 정도 분포
+      let total = 30000;
+      if(works.includes('panel')) total += 95000;
+      if(works.includes('pcb')) total += 110000;
+      if(works.includes('board')) total += 130000;
+      total += Math.floor(Math.random()*5000);
+
+      const day = Math.floor(Math.random()*28)+1;
+      const date = ym + '-' + String(day).padStart(2,'0');
+
+      // parts JSON 생성
+      const parts = {};
+      if(works.includes('nonbat')) parts['논배터리 어셈블리'] = 8000;
+      if(works.includes('panel')) parts['LCD 패널'] = 45000;
+      if(works.includes('pcb')) parts['PCB 보드'] = 62000;
+      if(works.includes('board')) parts['MB 부품'] = 18000;
+
+      entries.push({
+        id: 'E' + (id++),
+        worker: workers[Math.floor(Math.random()*workers.length)],
+        serial,
+        works,
+        total,
+        date,
+        note: '',
+        model,
+        parts: JSON.stringify(parts),
+      });
+    }
+  });
+
+  // 출고이력 생성 (89건 출고완료, 18건 대기, 3건 지연)
+  const shipLog = [];
+  entries.slice(0, 107).forEach((e, i) => {
+    if(i < 89) {
+      // 출고완료
+      const repairDate = new Date(e.date);
+      const aging = 1 + Math.random()*5; // 평균 4.2시간
+      const shipDate = new Date(repairDate);
+      shipDate.setDate(shipDate.getDate() + Math.floor(2 + Math.random()*4));
+      shipLog.push({
+        serial: e.serial,
+        shipDate: shipDate.toISOString().slice(0,10),
+        worker: e.worker,
+        model: e.model,
+        works: e.works.map(workName).join(' / '),
+      });
+    }
+  });
+
+  return {
+    entries,
+    workers,
+    kpiMap: { '2026-04': 100 },
+    stock: [],
+    stockLog: [],
+    docs: [],
+    shipLog,
+    exchange: [],
+    priceSettings: {},
+  };
+}
+
+/* ═══════════════════════════════════════════════════════════════
+ *  FILTER
+ * ═════════════════════════════════════════════════════════════ */
+/* ⭐ 출고연도 드롭다운 옵션 채우기 (출고이력 기준) */
+function populateYearOptions() {
+  const sel = document.getElementById('f-year');
+  if(!sel) return;
+  const shipLog = (state.raw && state.raw.shipLog) || [];
+  const years = new Set();
+  shipLog.forEach(s => {
+    if(!s.shipDate) return;
+    const d = new Date(s.shipDate);
+    if(!isNaN(d.getTime())) years.add(d.getFullYear());
+  });
+  const sorted = Array.from(years).sort((a,b) => b - a); // 최신 연도 먼저
+  sel.innerHTML = '<option value="all">연도 전체</option>' +
+    sorted.map(y => `<option value="${y}">${y}년</option>`).join('');
+  sel.value = state.filter.year || 'all';
+}
+
+function applyFilter() {
+  const f = state.filter;
+  const all = state.raw.entries || [];
+  const shipLog = state.raw.shipLog || [];
+
+  // ⭐ v2.72: 재인입(같은 시리얼 2차 수리) 대응 — 수리건마다 '등록일 이후 첫 출고일'을 짝지음.
+  //   기존 Map은 시리얼당 마지막 출고일 하나만 남아, 재작업 제품이 재출고되면
+  //   과거에 출고했던 1차 건까지 최신 출고월로 끌려가 월별 건수·금액이 소급 변동했음.
+  //   (월초 엑셀 내보내기와 월말 수치가 달라지던 원인)
+  const _dayKeyF = (v) => { const d = new Date(v); return isNaN(d) ? '' : d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+  const _shipsBySerialF = new Map();
+  shipLog.forEach(s => {
+    if(!s.serial || !s.shipDate) return;
+    if(!_shipsBySerialF.has(s.serial)) _shipsBySerialF.set(s.serial, []);
+    _shipsBySerialF.get(s.serial).push(s);
+  });
+  _shipsBySerialF.forEach(l => l.sort((a,b) => _dayKeyF(a.shipDate).localeCompare(_dayKeyF(b.shipDate))));
+  const _entryCntBySerial = new Map();
+  all.forEach(e => { if(e.serial) _entryCntBySerial.set(e.serial, (_entryCntBySerial.get(e.serial) || 0) + 1); });
+  const shipDateForEntry = (e) => {
+    const l = _shipsBySerialF.get(e.serial);
+    if(!l || !l.length) return undefined;
+    const ek = _dayKeyF(e.date);
+    if(ek) {
+      for(let i = 0; i < l.length; i++) { const sk = _dayKeyF(l[i].shipDate); if(sk && sk >= ek) return l[i].shipDate; }
+    }
+    // 등록일 이후 출고 기록이 없는 경우:
+    //  - 이 시리얼의 수리 기록이 1건뿐이면 재인입이 아님 → 날짜 표기 이상 관용으로 마지막 출고일 사용(기존 동작 유지)
+    //  - 수리 기록이 여러 건(재인입)이면 이 건은 아직 재출고 전 → 미출고(출고대기)로 분류
+    if((_entryCntBySerial.get(e.serial) || 0) <= 1) return l[l.length - 1].shipDate;
+    return undefined;
+  };
+
+  let from = f.dateFrom ? new Date(f.dateFrom) : null;
+  let to = f.dateTo ? new Date(f.dateTo + 'T23:59:59') : null;
+
+  // period preset (이번 달/지난 달은 출고일 기준)
+  // Q1~Q4는 제조년월(시리얼) 기준이라 from/to 안 씀, 별도 처리
+  if(f.period !== 'all' && !f.dateFrom) {
+    const now = new Date();
+    if(f.period === 'thisMonth') {
+      from = new Date(now.getFullYear(), now.getMonth(), 1);
+      to = now;
+    } else if(f.period === 'lastMonth') {
+      from = new Date(now.getFullYear(), now.getMonth()-1, 1);
+      to = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59);
+    }
+  }
+
+  // ⭐ 분기(Q1~Q4) + 연도 필터 — 출고일(shipDate) 기준
+  const QUARTER_RANGES = {Q1:[1,3], Q2:[4,6], Q3:[7,9], Q4:[10,12]};
+  const isQuarter = ['Q1','Q2','Q3','Q4'].includes(f.quarter);
+  const hasYear = f.year && f.year !== 'all';
+  const checkQuarter = (shipDate) => {
+    if(!isQuarter && !hasYear) return true;
+    if(!shipDate) return false;
+    const d = new Date(shipDate);
+    if(isNaN(d.getTime())) return false;
+    if(hasYear && d.getFullYear() !== Number(f.year)) return false;
+    if(isQuarter) {
+      const m = d.getMonth() + 1;
+      const [start, end] = QUARTER_RANGES[f.quarter];
+      if(m < start || m > end) return false;
+    }
+    return true;
+  };
+
+  // 출고일 기준 1차 필터링 (yymm 제외 - 드롭다운 옵션 추출용)
+  const baseFiltered = all
+    .map(e => ({...e, shipDate: shipDateForEntry(e)}))
+    .filter(e => {
+      // 출고된 것만
+      if(!e.shipDate) return false;
+      // 분기/연도 필터 (출고일 기준)
+      if(!checkQuarter(e.shipDate)) return false;
+      // 출고일 기간 필터
+      if(from || to) {
+        const d = new Date(e.shipDate);
+        if(from && d < from) return false;
+        if(to && d > to) return false;
+      }
+      if(f.model !== 'all' && normalizeModel(e.model) !== normalizeModel(f.model)) return false;
+      if(f.worktype !== 'all') {
+        const wlen = (e.works||[]).length;
+        if(f.worktype === 'single' && wlen > 1) return false;
+        if(f.worktype === 'multi' && wlen <= 1) return false;
+      }
+      if(f.serial && !String(e.serial).toLowerCase().includes(f.serial.toLowerCase())) return false;
+      return true;
+    });
+
+  // 1차 필터링 결과에서 yymm 옵션 추출 (드롭다운 동적 갱신용)
+  const yymmSet = new Set();
+  baseFiltered.forEach(e => {
+    const y = extractYYMM(e.serial);
+    if(y) yymmSet.add(y);
+  });
+  state.yymmOptions = Array.from(yymmSet).sort().reverse();
+
+  // 2차 필터링 (yymm 적용)
+  state.filtered = (f.yymm === 'all')
+    ? baseFiltered
+    : baseFiltered.filter(e => extractYYMM(e.serial) === f.yymm);
+
+  // 출고이력 필터링 (모델 + 시리얼 + 날짜 + 분기)
+  state.filteredShip = shipLog.filter(s => {
+    // 분기/연도 필터 (출고일 기준)
+    if(!checkQuarter(s.shipDate)) return false;
+    // 날짜 필터 (출고일자 기준)
+    if(from || to) {
+      if(!s.shipDate) return false; // 출고일 없으면 제외
+      const d = new Date(s.shipDate);
+      if(from && d < from) return false;
+      if(to && d > to) return false;
+    }
+    if(f.model !== 'all' && normalizeModel(s.model) !== normalizeModel(f.model)) return false;
+    if(f.serial && !String(s.serial).toLowerCase().includes(f.serial.toLowerCase())) return false;
+    return true;
+  });
+  // 최신 출고일 순으로 정렬 (내림차순)
+  state.filteredShip.sort((a, b) => {
+    const da = String(a.shipDate || '');
+    const db = String(b.shipDate || '');
+    return db.localeCompare(da);
+  });
+
+  // 외부 작업 요청(펌웨어·시리얼 작업): 출고완료는 출고일, 그 외는 입고일 기준으로 같은 기간·분기·기종·시리얼 필터 적용
+  state.filteredSpecial = specialReqRows().filter(r => {
+    const dv = r.status === 'shipped' ? r.shipDate : r.inAt;
+    if(!checkQuarter(dv)) return false;
+    if(from || to) {
+      if(!dv) return false;
+      const d = new Date(dv);
+      if(from && d < from) return false;
+      if(to && d > to) return false;
+    }
+    if(f.model !== 'all' && normalizeModel(r.model) !== normalizeModel(f.model)) return false;
+    if(f.serial && !String(r.serial).toLowerCase().includes(f.serial.toLowerCase())) return false;
+    return true;
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════════
+ *  RENDER: KPI
+ * ═════════════════════════════════════════════════════════════ */
+function renderKPI() {
+  const data = state.filtered;
+  const total = data.length;
+  // 작업 가치 = 공임 + 부품 실제 가치 (절감액·비교 산정용)
+  const sumValue = data.reduce((s,e) => s + Number(e.total||0) + partsValue(e), 0);
+  // 청구 대상 = 공임 + 청구 부품비 (현 정책: 청구 부품비 0)
+  const sumBilled = data.reduce((s,e) => s + Number(e.total||0) + partsBilled(e), 0);
+  const avgBilled = total ? sumBilled/total : 0;
+  const multi = data.filter(e => (e.works||[]).length >= 2).length;
+  const multiPct = total ? (multi/total*100) : 0;
+
+  // 평균 처리 리드타임: 출고이력에서 계산 (출고일 - 등록일)
+  const shipLog = state.raw.shipLog || [];
+  const shipMap = new Map(shipLog.map(s => [s.serial, s.shipDate]));
+  const leadTimes = data
+    .map(e => {
+      const sd = shipMap.get(e.serial);
+      if(!sd) return null;
+      const days = (new Date(sd) - new Date(e.date)) / (1000*60*60*24);
+      return days >= 0 ? days : null;
+    })
+    .filter(x => x !== null);
+  const avgLead = leadTimes.length ? leadTimes.reduce((a,b)=>a+b,0)/leadTimes.length : 0;
+
+  // ⭐ 재발 수리율 개편 — 재인입(재전달) 정식 데이터 기반:
+  //   분자 = 재인입 건 중 '볼타레스 수리 이슈(재발, rs=defect)'만  ·  분모 = 출고 완료 건수
+  //   매장 과실(store)·단순 작업(task)은 재발률에서 제외하고 별도 집계 (foot에 표기)
+  const _parseRe = (e) => { try { const r = JSON.parse(e.reentry || ''); return (r && r.v >= 2) ? r : null; } catch(_) { return null; } };
+  const reentries = data.map(_parseRe).filter(Boolean);
+  const _reCnt = { defect:0, newdefect:0, store:0 };
+  data.forEach(e => { const r = _parseRe(e); if(r) { const k = _reClassRs(r, e); _reCnt[k] = (_reCnt[k] || 0) + 1; } });   // v2.78: 재인입 탭과 같은 판정
+  const shippedCnt = data.filter(e => String(e.status) === 'shipped').length;
+  const repeats = reentries.length;   // 재입고(재인입) 총 건수
+  const repeatPct = shippedCnt ? (_reCnt.defect / shippedCnt * 100) : 0;
+
+  // ⭐ v2.75: 작업 분류 — 논배터리 재작업(nonbat 포함) vs 일반 수리(T2N AS 등)
+  const nonbatCnt = data.filter(e => { const w = e.works||[]; return w.includes('nonbat') || w.includes('nonbat_nc') || w.includes('nonbat_full'); }).length;   // ⭐ v2.75e: 논배 계열 전부
+  const generalCnt = total - nonbatCnt;
+
+  const kpis = [
+    {label:'총 작업 수량', val:fmt.num(total), unit:'건', color:'slate', icon:'wrench', foot:`논배터리 재작업 ${fmt.num(nonbatCnt)} · 일반 수리 ${fmt.num(generalCnt)}`},
+    {label:'폼즈 AS 청구액', val:fmt.num(sumBilled), unit:'원', color:'green', icon:'won', foot:'공임만 · 부품비 0원 (티오더 지급분)'},
+    {label:'건당 평균 청구액', val:fmt.num(Math.round(avgBilled)), unit:'원', color:'amber', icon:'calc', foot:'건당 공임'},
+    {label:'복합수리 비율', val:multiPct.toFixed(0), unit:'%', color:'purple', icon:'layers', foot:`${multi}건 / ${total}건`},
+    {label:'평균 처리 리드타임', val:avgLead.toFixed(1), unit:'일', color:'cyan', icon:'clock', foot:'수리등록 ~ 출고 소요일'},
+    {label:'반복 수리율', val:repeatPct.toFixed(1), unit:'%', color:'rose', icon:'refresh', foot:`재입고 ${repeats}건 · 상세는 재인입 추적 탭`},
+  ];
+
+  const ICONS = {
+    wrench: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',
+    won:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><text x="3" y="18" font-size="18" font-weight="900" fill="currentColor" stroke="none">₩</text></svg>',
+    calc:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="16" y1="14" x2="16" y2="18"/><line x1="8" y1="14" x2="8" y2="14"/><line x1="12" y1="14" x2="12" y2="14"/><line x1="8" y1="18" x2="8" y2="18"/><line x1="12" y1="18" x2="12" y2="18"/></svg>',
+    layers: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
+    clock:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+    refresh:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>',
+  };
+
+  const root = document.getElementById('kpi-cards');
+  root.innerHTML = kpis.map(k => `
+    <div class="kpi">
+      <div class="kpi-icon ${k.color}">${ICONS[k.icon]}</div>
+      <div class="kpi-body">
+        <div class="kpi-label">${k.label}</div>
+        <div class="kpi-value">${k.val}<span class="unit">${k.unit}</span></div>
+        <div class="kpi-foot">${k.foot}</div>
+      </div>
+    </div>
+  `).join('');
+}
+
+/* ═══════════════════════════════════════════════════════════════
+ * ⭐ v2.75g: T2N 불량 분석 — 확인된 불량을 투명하게 공개.
+ *   사내 검수 시 기록되는 [불량재현O/X:증상] 태그만 파싱해서 보여주고,
+ *   작업자·진행 상태(에이징/출고대기)·내부 수리 메모는 노출하지 않는다.
+ * ═════════════════════════════════════════════════════════════ */
+const T2N_DEF_MAP = { panel:'디스플레이(LCD)', pcb:'PCB', board:'메인보드(MB)', battery:'배터리', cover:'백커버·외관' };
+function _t2nRep(e) {
+  const m = String(e.note || '').match(/^\[불량재현([OX])\s*(?::\s*([^\]]*))?\]/);
+  return m ? { r: m[1], sym: (m[2] || '').trim() } : null;
+}
+function renderT2NQuality() {
+  const card = document.getElementById('t2n-quality-card');
+  const body = document.getElementById('t2n-quality-body');
+  if(!card || !body) return;
+  const f = state.filter;
+  // ⭐ v2.75h: 정식 탭 — 조건이 안 맞아도 숨기지 않고 이유를 안내
+  if(f.model !== 'all' && normalizeModel(f.model) !== 'T2N') {
+    const t = document.getElementById('t2n-q-total'); if(t) t.textContent = '';
+    body.innerHTML = '<div style="padding:24px;color:var(--muted,#94a3b8);font-size:13px;">상단 기종 필터가 T2N이 아니라 표시하지 않아요 — 기종 필터를 <b>전체</b> 또는 <b>T2N</b>으로 바꿔주세요.</div>';
+    return;
+  }
+  // 접수일 기준 직접 필터 (공통 필터는 출고 완료 건만 통과시켜 출고 전 접수가 안 보였음)
+  let _from = f.dateFrom ? new Date(f.dateFrom) : null;
+  let _to = f.dateTo ? new Date(f.dateTo + 'T23:59:59') : null;
+  if(f.period && f.period !== 'all' && !f.dateFrom) {
+    const now = new Date();
+    if(f.period === 'thisMonth') { _from = new Date(now.getFullYear(), now.getMonth(), 1); _to = now; }
+    else if(f.period === 'lastMonth') { _from = new Date(now.getFullYear(), now.getMonth() - 1, 1); _to = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59); }
+  }
+  const _QR = {Q1:[1,3], Q2:[4,6], Q3:[7,9], Q4:[10,12]};
+  const _isQ = ['Q1','Q2','Q3','Q4'].includes(f.quarter);
+  const _hasYear = f.year && f.year !== 'all';
+  const _inRange = (e) => {
+    const d = e.date ? new Date(e.date) : null;
+    const okD = d && !isNaN(d.getTime());
+    if((_from || _to || _isQ || _hasYear) && !okD) return false;
+    if(_from && d < _from) return false;
+    if(_to && d > _to) return false;
+    if(_hasYear && d.getFullYear() !== Number(f.year)) return false;
+    if(_isQ) { const m = d.getMonth() + 1; const [s1, e1] = _QR[f.quarter]; if(m < s1 || m > e1) return false; }
+    if(f.yymm && f.yymm !== 'all' && extractYYMM(e.serial) !== f.yymm) return false;
+    if(f.serial && !String(e.serial || '').toLowerCase().includes(f.serial.toLowerCase())) return false;
+    return true;
+  };
+  const list = ((state.raw && state.raw.entries) || []).filter(e => normalizeModel(e.model) === 'T2N' && _inRange(e));
+  // ⭐ v2.75i: 수리 불가(교품) 처리된 T2N도 불량 데이터에 포함 (id 중복 제거는 수리불가 탭과 동일)
+  const _seenEx = new Set();
+  const exT2N = ((state.raw && state.raw.exchange) || []).filter(x => {
+    if(normalizeModel(x.model) !== 'T2N') return false;
+    const k = String(x.id || ((x.serial||'') + '|' + (x.date||'')));
+    if(_seenEx.has(k)) return false; _seenEx.add(k);
+    return _inRange(x);
+  });
+  if(!list.length && !exT2N.length) {
+    const t = document.getElementById('t2n-q-total'); if(t) t.textContent = '';
+    body.innerHTML = '<div style="padding:24px;color:var(--muted,#94a3b8);font-size:13px;">조회 조건(기간)에 해당하는 T2N AS 접수가 없습니다.</div>';
+    return;
+  }
+  const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+
+  const withRep = list.map(e => ({ e, rep: _t2nRep(e) }));
+  const repO = withRep.filter(x => x.rep && x.rep.r === 'O');
+  const repX = withRep.filter(x => x.rep && x.rep.r === 'X');
+
+  // 확인 불량 유형 — 재현O·무태그 수리건의 교체 작업 + 수리 불가(교품) 건의 작업 (재현 안 된 건 제외)
+  const defCnt = {};
+  const _addDef = (works, repTag) => {
+    const w = works || [];
+    const hw = Object.keys(T2N_DEF_MAP).filter(k => w.includes(k));
+    if(hw.length) hw.forEach(k => { defCnt[T2N_DEF_MAP[k]] = (defCnt[T2N_DEF_MAP[k]] || 0) + 1; });
+    else if(repTag) defCnt['기타작업 (펌웨어 재설치 등)'] = (defCnt['기타작업 (펌웨어 재설치 등)'] || 0) + 1;
+  };
+  withRep.forEach(({ e, rep }) => { if(rep && rep.r === 'X') return; _addDef(e.works, rep && rep.r === 'O'); });
+  exT2N.forEach(x => { let w = x.works; if(!Array.isArray(w)) { try { w = JSON.parse(w||'[]'); } catch(_) { w = []; } } _addDef(w, true); });
+  const defItems = Object.entries(defCnt).sort((a, b) => b[1] - a[1]);
+  const defMax = Math.max(1, ...defItems.map(([, v]) => v));
+
+  // 월별 접수 추이 (수리 접수 + 수리 불가 합산)
+  const byMon = {};
+  list.forEach(e => { const m = String(e.date).slice(0, 7); byMon[m] = (byMon[m] || 0) + 1; });
+  exT2N.forEach(x => { const m = String(x.date).slice(0, 7); byMon[m] = (byMon[m] || 0) + 1; });
+  const mons = Object.keys(byMon).sort();
+  const monMax = Math.max(1, ...mons.map(m => byMon[m]));
+
+  const tEl = document.getElementById('t2n-q-total');
+  if(tEl) tEl.textContent = `AS 접수 ${fmt.num(list.length)}건 · 수리 불가 ${fmt.num(exT2N.length)}건 · 접수일 기준 (처리 중 포함)`;
+  const chip = (label, val, color) => `<div style="padding:8px 14px;border-radius:10px;background:var(--surface2,rgba(148,163,184,.08));min-width:110px;">
+    <div style="font-size:11px;color:var(--muted,#94a3b8);white-space:nowrap;">${label}</div>
+    <div style="font-size:17px;font-weight:800;color:${color || 'inherit'};">${val}</div></div>`;
+
+  let h = `<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
+    ${chip('AS 접수', fmt.num(list.length) + '건')}
+    ${chip('재현됨 (수리 불가 포함)', fmt.num(repO.length + exT2N.length) + '건', '#10b981')}
+    ${chip('재현 안 됨', fmt.num(repX.length) + '건', '#f43f5e')}
+    ${chip('수리 불가 (비용 초과)', fmt.num(exT2N.length) + '건', exT2N.length ? '#a855f7' : undefined)}
+  </div>`;
+
+  h += `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;margin-bottom:16px;">
+    <div><div style="font-size:12.5px;font-weight:700;margin-bottom:8px;">확인 불량 유형 <span style="font-size:10.5px;color:var(--muted,#94a3b8);font-weight:400;">· 재현 안 된 건 제외 · 수리 불가 포함</span></div>
+      ${defItems.length ? defItems.map(([k, v]) => `<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:12px;">
+        <span style="min-width:110px;">${esc(k)}</span>
+        <div style="flex:1;height:8px;border-radius:99px;background:rgba(148,163,184,.15);overflow:hidden;"><div style="height:100%;width:${Math.round(v / defMax * 100)}%;background:#f43f5e;border-radius:99px;"></div></div>
+        <b style="min-width:38px;text-align:right;">${fmt.num(v)}건</b></div>`).join('') : '<div style="font-size:12px;color:var(--muted,#94a3b8);">확인된 하드웨어 불량이 없습니다.</div>'}
+    </div>
+    <div><div style="font-size:12.5px;font-weight:700;margin-bottom:8px;">월별 접수 추이 <span style="font-size:10.5px;color:var(--muted,#94a3b8);font-weight:400;">· 수리 불가 포함</span></div>
+      <div style="display:flex;gap:8px;align-items:flex-end;height:90px;">
+        ${mons.map(m => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;height:100%;justify-content:flex-end;">
+          <span style="font-size:10px;font-weight:700;">${byMon[m]}</span>
+          <div style="width:60%;max-width:40px;background:#3b82f6;border-radius:5px 5px 0 0;height:${Math.round(byMon[m] / monMax * 100)}%;min-height:3px;"></div>
+          <span style="font-size:10px;color:var(--muted,#94a3b8);">${m.slice(5)}월</span></div>`).join('')}
+      </div>
+    </div>
+  </div>`;
+
+  // 접수 상세 — 수리 접수 + 수리 불가(교품) 통합, 접수일 내림차순
+  // ⭐ v2.75l: 50건 제한 제거 — 전체 시리얼 표시 (수만 건 대비 200건 단위 페이지네이션)
+  const merged = [
+    ...withRep.map(({ e, rep }) => ({ date: e.date, serial: e.serial, rep, works: e.works || [], kind: 'repair' })),
+    ...exT2N.map(x => { let w = x.works; if(!Array.isArray(w)) { try { w = JSON.parse(w||'[]'); } catch(_) { w = []; } } return { date: x.date, serial: x.serial, rep: null, works: w, kind: 'exchange' }; })
+  ].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  window._t2nRows = merged;
+  window._t2nPage = 1;
+  h += `<div style="font-size:12.5px;font-weight:700;margin-bottom:8px;">접수 상세 <span id="t2n-detail-count" style="font-size:10.5px;color:var(--muted,#94a3b8);font-weight:400;"></span></div>
+  <div style="overflow-x:auto;"><table class="data">
+    <thead><tr><th style="white-space:nowrap;">진단일</th><th>시리얼</th><th style="white-space:nowrap;">불량 재현 여부</th><th>조치 (수리 항목)</th></tr></thead>
+    <tbody id="t2n-detail-body"></tbody>
+  </table></div>
+  <div id="t2n-detail-pager" style="display:flex;align-items:center;justify-content:center;gap:8px;margin-top:12px;flex-wrap:wrap;"></div>`;
+  body.innerHTML = h;
+  _t2nRenderRows();
+}
+
+/* ⭐ v2.75l: 접수 상세 페이지 렌더 — 전체 데이터를 들고 200건씩 표시 (수만 건에도 화면 안 무거움) */
+const _T2N_PAGE_SIZE = 200;
+function _t2nRowHtml(r) {
+  const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  // ⭐ v2.75n: 재현 여부는 재현됨(초록)/재현 안 됨(빨강)만 — 수리 불가 건도 불량이 확인된 것이라 '재현됨'.
+  //   수리 불가 사유는 조치 컬럼에 명시.
+  const repCell = (r.kind === 'exchange' || (r.rep && r.rep.r === 'O'))
+    ? '<span style="color:#10b981;font-weight:700;">재현됨</span>'
+    : (r.rep ? '<span style="color:#f43f5e;font-weight:700;">재현 안 됨</span>' : '<span style="color:var(--muted,#94a3b8);">-</span>');
+  // 수리 불가 건도 '어떤 작업이 필요했는지'를 먼저 보여주고 → 사유를 붙임
+  const wsTxt = (r.works || []).map(w => esc(workName(w))).join(', ');
+  const actCell = r.kind === 'exchange'
+    ? `${wsTxt ? wsTxt + ' 필요 ' : ''}<span style="color:#a855f7;font-weight:700;">→ 비용 초과로 인한 수리 불가</span> <span style="font-size:10.5px;color:var(--muted,#94a3b8);">(수리비 110,000원 이상)</span>`
+    : (wsTxt || '-');
+  return `<tr>
+    <td style="white-space:nowrap;">${String(r.date).slice(0, 10)}</td>
+    <td style="font-family:monospace;font-size:11.5px;">${esc(r.serial)}</td>
+    <td style="white-space:nowrap;">${repCell}</td>
+    <td style="font-size:12px;">${actCell}</td>
+  </tr>`;
+}
+function _t2nRenderRows() {
+  const rows = window._t2nRows || [];
+  const pages = Math.max(1, Math.ceil(rows.length / _T2N_PAGE_SIZE));
+  window._t2nPage = Math.min(Math.max(1, window._t2nPage || 1), pages);
+  const p = window._t2nPage;
+  const tb = document.getElementById('t2n-detail-body');
+  if(!tb) return;
+  tb.innerHTML = rows.length
+    ? rows.slice((p - 1) * _T2N_PAGE_SIZE, p * _T2N_PAGE_SIZE).map(_t2nRowHtml).join('')
+    : '<tr><td colspan="4" style="text-align:center;color:var(--muted,#94a3b8);padding:20px;">표시할 접수 내역이 없습니다.</td></tr>';
+  const cnt = document.getElementById('t2n-detail-count');
+  if(cnt) cnt.textContent = `· 전체 ${fmt.num(rows.length)}건` + (pages > 1 ? ` · ${(p - 1) * _T2N_PAGE_SIZE + 1}~${Math.min(p * _T2N_PAGE_SIZE, rows.length)}건 표시` : '');
+  const pg = document.getElementById('t2n-detail-pager');
+  if(pg) {
+    if(pages <= 1) { pg.innerHTML = ''; return; }
+    const btn = (label, target, disabled) => `<button onclick="_t2nSetPage(${target})" ${disabled ? 'disabled' : ''} style="padding:6px 12px;border-radius:8px;border:1px solid var(--line,#e2e8f0);background:var(--surface,transparent);color:inherit;font-size:12px;cursor:${disabled ? 'default' : 'pointer'};opacity:${disabled ? '.4' : '1'};">${label}</button>`;
+    pg.innerHTML = btn('« 처음', 1, p === 1) + btn('‹ 이전', p - 1, p === 1)
+      + `<span style="font-size:12px;color:var(--muted,#94a3b8);padding:0 6px;">${p} / ${fmt.num(pages)} 페이지</span>`
+      + btn('다음 ›', p + 1, p === pages) + btn('마지막 »', pages, p === pages);
+  }
+}
+function _t2nSetPage(p) {
+  window._t2nPage = p;
+  _t2nRenderRows();
+  try { document.getElementById('t2n-detail-count').scrollIntoView({ block: 'nearest' }); } catch(e) {}
+}
+
+/* ═══════════════════════════════════════════════════════════════
+ *  RENDER: 대시보드 차트
+ * ═════════════════════════════════════════════════════════════ */
+// ⭐ v2.75i 핫픽스: T2N 탭 재작성 때 치환 범위 오류로 이 함수가 삭제되어
+//   대시보드가 "destroyChart is not defined"로 전체 로드 실패하던 문제 복구
+function destroyChart(key) {
+  const c = state.charts[key];
+  if(c && typeof c.destroy === 'function') c.destroy();
+  delete state.charts[key];
+}
+
+const CHART_COLORS = {
+  blue:'#3b82f6', emerald:'#10b981', amber:'#f59e0b', purple:'#a855f7',
+  rose:'#f43f5e', cyan:'#06b6d4',
+};
+const WORK_COLORS = {
+  '논배터리': '#3b82f6',
+  'LCD 교체': '#10b981',
+  'PCB 교체': '#f59e0b',
+  'MB수리':   '#a855f7',
+};
+
+/* 수리 항목 분포 도넛 */
+function renderDistribution() {
+  const data = state.filtered;
+  const counts = {};
+  data.forEach(e => (e.works||[]).forEach(w => {
+    const name = workName(w);
+    counts[name] = (counts[name]||0) + 1;
+  }));
+  const items = Object.entries(counts).sort((a,b) => b[1]-a[1]);
+  const total = items.reduce((s,[,v])=>s+v, 0);
+
+  document.getElementById('dist-total').textContent = `총 ${fmt.num(total)}건`;
+
+  destroyChart('dist');
+  state.charts.dist = new Chart(document.getElementById('chart-dist'), {
+    type:'doughnut',
+    data: {
+      labels: items.map(([k])=>k),
+      datasets: [{
+        data: items.map(([,v])=>v),
+        backgroundColor: items.map(([k]) => WORK_COLORS[k] || '#94a3b8'),
+        borderWidth: 0,
+      }],
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      cutout: '65%',
+      plugins: { legend: { display: false } },
+    },
+  });
+
+  document.getElementById('dist-legend').innerHTML = items.map(([k,v]) => `
+    <div class="dist-row">
+      <div class="dist-dot" style="background:${WORK_COLORS[k]||'#94a3b8'}"></div>
+      <div class="dist-name">${k}</div>
+      <div class="dist-val">${fmt.num(v)}건</div>
+      <div class="dist-pct">${total>0?((v/total)*100).toFixed(0)+'%':'0%'}</div>
+    </div>
+  `).join('');
+}
+
+/* 월별 AS 비용 & 건수 추이 */
+function renderMonthly() {
+  const buckets = {};
+  state.filtered.forEach(e => {
+    const ym = fmt.ym(e.shipDate || e.date);  // 출고월 기준
+    if(!buckets[ym]) buckets[ym] = { sum:0, cnt:0 };
+    // 월별 AS 비용 = 공임 + 부품 실제 가치
+    buckets[ym].sum += Number(e.total||0) + partsValue(e);
+    buckets[ym].cnt += 1;
+  });
+  const months = Object.keys(buckets).sort().slice(-6);
+  const labels = months.map(m => parseInt(m.slice(5))+'월');
+  const sums = months.map(m => Math.round(buckets[m].sum/10000)); // 만원
+  const cnts = months.map(m => buckets[m].cnt);
+
+  destroyChart('monthly');
+  state.charts.monthly = new Chart(document.getElementById('chart-monthly'), {
+    data: {
+      labels,
+      datasets: [
+        { type:'bar', label:'AS비용(만원)', data:sums, backgroundColor:'rgba(59,130,246,.6)', borderRadius:4, yAxisID:'y' },
+        { type:'line', label:'건수', data:cnts, borderColor:'#f59e0b', backgroundColor:'rgba(245,158,11,.1)', tension:.3, yAxisID:'y1', pointRadius:4, pointBackgroundColor:'#f59e0b' },
+      ],
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      interaction:{ mode:'index', intersect:false },
+      plugins:{
+        legend:{ display:true, position:'top', align:'end', labels:{ boxWidth:12, padding:12, font:{ size:11 } } },
+      },
+      scales:{
+        y:{ position:'left', beginAtZero:true, ticks:{ callback:v=>v+'만', font:{size:10} }, grid:{ color:'#f1f5f9' } },
+        y1:{ position:'right', beginAtZero:true, ticks:{ callback:v=>v+'건', font:{size:10} }, grid:{ display:false } },
+        x:{ ticks:{ font:{size:11} }, grid:{ display:false } },
+      },
+    },
+  });
+}
+
+/* 제조년월별 작업 추이 */
+function renderYYMM() {
+  const counts = {};
+  state.filtered.forEach(e => {
+    const ym = extractYYMM(e.serial);
+    if(ym) counts[ym] = (counts[ym]||0) + 1;
+  });
+  const months = Object.keys(counts).sort().slice(-8);
+  destroyChart('yymm');
+  state.charts.yymm = new Chart(document.getElementById('chart-yymm'), {
+    type:'line',
+    data:{
+      labels: months,
+      datasets:[{
+        label:'건수',
+        data: months.map(m => counts[m]),
+        borderColor:'#06b6d4',
+        backgroundColor:'rgba(6,182,212,.15)',
+        fill:true, tension:.4,
+        pointRadius:4, pointBackgroundColor:'#06b6d4',
+      }],
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ display:false } },
+      scales:{
+        y:{ beginAtZero:true, ticks:{ font:{size:10} }, grid:{ color:'#f1f5f9' } },
+        x:{ ticks:{ font:{size:10} }, grid:{ display:false } },
+      },
+    },
+  });
+}
+
+/* 비용 구조 분석 (실제 수리에 들어간 원가: 공임 + 부품) */
+function renderCostStruct() {
+  const modelPartsAll = getNormalizedModelParts();
+
+  let totalLabor = 0, totalParts = 0;
+  // 부품 항목별 사용 집계 (세부 표시용)
+  const partUsage = {}; // { pcb:{cnt, sum}, panel:{...}, board:{...}, nonbat:{...} }
+  state.filtered.forEach(e => {
+    totalLabor += Number(e.total||0);     // 공임 (forms-as WORKS 단가 합산)
+    totalParts += partsValue(e);          // 부품 실제 원가 (modelParts)
+    const mp = modelPartsAll[normalizeModel(e.model)] || {};
+    (e.works||[]).forEach(w => {
+      const partPrice = Number(mp[w]) || 0;
+      if(partPrice > 0) {
+        if(!partUsage[w]) partUsage[w] = { cnt:0, sum:0 };
+        partUsage[w].cnt++;
+        partUsage[w].sum += partPrice;
+      }
+    });
+  });
+  const grandTotal = totalLabor + totalParts;
+  const totalMan = Math.round(grandTotal/10000);
+  document.getElementById('cost-struct-total').textContent = fmt.num(totalMan)+'만원';
+
+  destroyChart('cost-struct');
+  state.charts['cost-struct'] = new Chart(document.getElementById('chart-cost-struct'), {
+    type:'doughnut',
+    data:{
+      labels:['공임비','부품비'],
+      datasets:[{ data:[totalLabor, totalParts], backgroundColor:['#a855f7','#fb923c'], borderWidth:0 }],
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      cutout:'70%',
+      plugins:{ legend:{ display:false } },
+    },
+  });
+
+  // 부품 항목별 세부 (LCD 부품: N개 / 합계 N원)
+  const partLabelKo = { pcb:'PCB 부품', panel:'LCD 부품', board:'MB(메인보드 부분수리) 부품', nonbat:'논배터리 부품', nonbat_nc:'논배터리(커버 미포함) 부품', nonbat_full:'논배터리 부품', cover:'백커버 부품', battery:'배터리 부품', etc:'기타작업 부품' };   // ⭐ v2.75e
+  const partDetailRows = Object.entries(partUsage)
+    .sort((a,b) => b[1].sum - a[1].sum)
+    .map(([w, u]) => `<div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text-3);padding:2px 0;">
+        <span>${partLabelKo[w]||w}: ${u.cnt}개 사용</span>
+        <span>합계 ${fmt.num(u.sum)}원</span>
+      </div>`).join('');
+
+  document.getElementById('cost-struct-legend').innerHTML = `
+    <div class="dist-row">
+      <div class="dist-dot" style="background:#a855f7"></div>
+      <div class="dist-name">공임비</div>
+      <div class="dist-val">${fmt.num(Math.round(totalLabor/10000))}만원</div>
+      <div class="dist-pct">${fmt.pct(totalLabor, grandTotal)}</div>
+    </div>
+    <div class="dist-row">
+      <div class="dist-dot" style="background:#fb923c"></div>
+      <div class="dist-name">부품비</div>
+      <div class="dist-val">${fmt.num(Math.round(totalParts/10000))}만원</div>
+      <div class="dist-pct">${fmt.pct(totalParts, grandTotal)}</div>
+    </div>
+    ${partDetailRows ? `<div style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--border);">${partDetailRows}</div>` : ''}
+    <div style="margin-top:10px;padding-top:8px;border-top:1px dashed var(--border);font-size:10.5px;color:var(--text-3);line-height:1.6;">
+      ※ 한 건당 표준 부품만 산정 (부품 불량으로 인한 추가 사용량 제외)<br>
+      ※ 일부 작업(Wi-Fi 등)은 공임 미책정으로 비용에 미반영
+    </div>
+  `;
+}
+
+/* 수리 복잡도 분석 */
+function renderComplexity() {
+  const buckets = { 1:0, 2:0, 3:0, '4+':0 };
+  state.filtered.forEach(e => {
+    const n = (e.works||[]).length;
+    if(n <= 1) buckets[1]++;
+    else if(n === 2) buckets[2]++;
+    else if(n === 3) buckets[3]++;
+    else buckets['4+']++;
+  });
+  const total = state.filtered.length || 1;
+  const colors = ['#3b82f6','#10b981','#f59e0b','#a855f7'];
+  const labels = ['단일 (1항목)','2항목','3항목','4항목 이상'];
+  const keys = [1,2,3,'4+'];
+  const root = document.getElementById('complexity-bars');
+  root.innerHTML = keys.map((k,i) => {
+    const v = buckets[k];
+    const pct = (v/total*100).toFixed(0);
+    return `
+      <div class="mini-bar">
+        <div class="lbl">${labels[i]}</div>
+        <div class="track"><div class="fill" style="width:${pct}%;background:${colors[i]}"></div></div>
+        <div class="v">${v}건 ${pct}%</div>
+      </div>`;
+  }).join('');
+}
+
+/* 고장 원인 Top 5 */
+function renderTopCauses() {
+  const counts = {};
+  state.filtered.forEach(e => {
+    (e.works||[]).forEach(w => {
+      const name = workName(w);
+      counts[name] = (counts[name]||0) + 1;
+    });
+  });
+  const top = Object.entries(counts).sort((a,b) => b[1]-a[1]).slice(0,5);
+  const root = document.getElementById('top-causes');
+  if(!top.length) { root.innerHTML = '<div class="empty">데이터가 없습니다</div>'; return; }
+  root.innerHTML = top.map(([name,cnt],i) => `
+    <div class="top-row">
+      <div class="top-rank">${i+1}</div>
+      <div class="top-name">${name}</div>
+      <div class="top-val">${fmt.num(cnt)}건</div>
+    </div>
+  `).join('');
+}
+
+/* ═══════════════════════════════════════════════════════════════
+ *  RENDER: 수리 분석 탭
+ * ═════════════════════════════════════════════════════════════ */
+function renderQuarter() {
+  const buckets = { Q1:0, Q2:0, Q3:0, Q4:0 };
+  state.filtered.forEach(e => {
+    // ⭐ 이 차트는 '제조분기' 기준 (시리얼의 제조년월)
+    const ym = extractYYMM(e.serial);
+    if(!ym) return;
+    const m = parseInt(ym.slice(5));
+    const q = m<=3?'Q1':m<=6?'Q2':m<=9?'Q3':'Q4';
+    if(buckets[q] !== undefined) buckets[q]++;
+  });
+  const qTotal = buckets.Q1 + buckets.Q2 + buckets.Q3 + buckets.Q4;
+  destroyChart('quarter');
+  state.charts.quarter = new Chart(document.getElementById('chart-quarter'), {
+    type:'bar',
+    data:{
+      // 좁은 화면은 축 글자가 막대 자리를 먹으므로 비율만
+      labels:['Q1','Q2','Q3','Q4'].map(q => innerWidth <= 640 ? `${q} ${fmt.pct(buckets[q], qTotal)}` : `${q}  ${fmt.num(buckets[q])}건 (${fmt.pct(buckets[q], qTotal)})`),
+      datasets:[{
+        data:[buckets.Q1, buckets.Q2, buckets.Q3, buckets.Q4],
+        backgroundColor:['#60a5fa','#fbbf24','#f97316','#a855f7'],
+        borderRadius:4,
+      }],
+    },
+    options:{
+      indexAxis:'y',
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ display:false } },
+      scales:{
+        x:{ beginAtZero:true, ticks:{ font:{size:10} }, grid:{ color:'#f1f5f9' } },
+        y:{ ticks:{ font:{size:11} }, grid:{ display:false } },
+      },
+    },
+  });
+}
+
+function renderWorktype() {
+  const single = state.filtered.filter(e => (e.works||[]).length <= 1);
+  const multi = state.filtered.filter(e => (e.works||[]).length >= 2);
+  const sumS = single.reduce((s,e)=>s+Number(e.total||0),0);
+  const sumM = multi.reduce((s,e)=>s+Number(e.total||0),0);
+
+  destroyChart('worktype');
+  state.charts.worktype = new Chart(document.getElementById('chart-worktype'), {
+    type:'doughnut',
+    data:{
+      labels:[
+        // v2.83: 조각 크기 = 비용 비중. %를 앞에 두고 건수·금액은 괄호로 (건수 %로 오해 방지)
+        `단일수리 ${fmt.pct(sumS, sumS + sumM)} (${fmt.num(single.length)}건 · ${fmt.num(sumS)}원)`,
+        `복합수리 ${fmt.pct(sumM, sumS + sumM)} (${fmt.num(multi.length)}건 · ${fmt.num(sumM)}원)`,
+      ],
+      datasets:[{ data:[sumS, sumM], backgroundColor:['#10b981','#f59e0b'], borderWidth:0 }],
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      cutout:'62%',
+      plugins:{
+        legend:{ display:true, position:'bottom', labels:{ boxWidth:10, padding:12, font:{size:11} } },
+      },
+    },
+  });
+}
+
+function renderHeatmap() {
+  // 월(1)~토(6) × W1~W4
+  const grid = {};
+  for(let d=1; d<=6; d++) { grid[d] = {1:0,2:0,3:0,4:0}; }
+  state.filtered.forEach(e => {
+    const dt = new Date(e.shipDate || e.date);  // 출고일 기준
+    let dow = dt.getDay(); // 0=일 ~ 6=토
+    if(dow === 0) return; // 일요일 제외
+    const w = getWeekOfMonth(e.shipDate || e.date);  // 출고일 기준
+    grid[dow][w] = (grid[dow][w]||0) + 1;
+  });
+
+  const dayNames = ['','월','화','수','목','금','토'];
+  const allVals = Object.values(grid).flatMap(v => Object.values(v));
+  const max = Math.max(...allVals, 1);
+  const hTotal = allVals.reduce((s, v) => s + v, 0);
+
+  const lerp = (a,b,t) => Math.round(a + (b-a)*t);
+  const cellColor = (intensity) => {
+    // 불투명 파랑 스케일 (연파랑 → 진파랑) — 페이지 배경과 무관하게 일정
+    const lo=[219,234,254], hi=[29,78,216];
+    return `rgb(${lerp(lo[0],hi[0],intensity)},${lerp(lo[1],hi[1],intensity)},${lerp(lo[2],hi[2],intensity)})`;
+  };
+
+  let html = '<div class="h-head"></div>';
+  for(let w=1; w<=4; w++) html += `<div class="h-head">W${w}</div>`;
+  for(let d=1; d<=6; d++) {
+    html += `<div class="h-row-label">${dayNames[d]}</div>`;
+    for(let w=1; w<=4; w++) {
+      const v = grid[d][w];
+      if(v === 0) {
+        html += `<div class="h-cell" style="background:var(--surface-2,#f1f5f9);color:var(--text-3);">0</div>`;
+      } else {
+        const intensity = v / max;
+        const bg = cellColor(intensity);
+        const txt = intensity > 0.45 ? '#ffffff' : '#1e3a8a';
+        html += `<div class="h-cell" style="background:${bg};color:${txt};text-shadow:${intensity>0.45?'0 1px 2px rgba(0,0,0,.3)':'none'};flex-direction:column;line-height:1.15;">${v}<span style="font-size:10px;font-weight:600;opacity:.8;">${fmt.pct(v, hTotal)}</span></div>`;
+      }
+    }
+  }
+  document.getElementById('heatmap-weekly').innerHTML = html;
+}
+
+/* ═══════════════════════════════════════════════════════════════
+ *  RENDER: 출고 목록 탭
+ * ═════════════════════════════════════════════════════════════ */
+// ⭐ v2.74: 출고 목록 행 계산 — 화면(renderShipping)과 엑셀 내보내기가 '완전히 같은 목록·순서'를
+//   쓰도록 공용 함수로 분리. (기존 엑셀은 수리건 기준 별도 목록이라 화면 No.와 순서가 어긋났음)
+function computeShipRows() {
+  const ship = state.filteredShip;
+  const entries = state.filtered;
+  // 처리일(등록일~출고일) 매칭용은 전체 entries 기준
+  // (출고일 필터로 본 항목의 등록일은 다른 기간일 수 있음)
+  const allEntries = state.raw.entries || [];
+  // ⭐ v2.71b: 재인입(같은 시리얼 2차 수리) 대응 — 출고 행마다 '그 출고일 이전 등록된 가장 최근' 수리 기록을 짝지음.
+  const entriesBySerial = new Map();
+  allEntries.forEach(e => {
+    if(!entriesBySerial.has(e.serial)) entriesBySerial.set(e.serial, []);
+    entriesBySerial.get(e.serial).push(e);
+  });
+  entriesBySerial.forEach(l => l.sort((a, b) => new Date(a.date) - new Date(b.date)));
+  const dayKey = (v) => { const d = new Date(v); return isNaN(d) ? '' : `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+  const entryForShip = (s) => {
+    const l = entriesBySerial.get(s.serial);
+    if(!l || !l.length) return undefined;
+    if(l.length === 1) return l[0];
+    const sk = dayKey(s.shipDate);
+    if(!sk) return l[l.length - 1];
+    for(let i = l.length - 1; i >= 0; i--) { const ek = dayKey(l[i].date); if(ek && ek <= sk) return l[i]; }
+    return l[0];
+  };
+
+  // 출고 = ship에 있음 / 미출고 = '이 수리 건 등록일 이후'의 출고 기록이 없는 건
+  const shipsBySerial = new Map();
+  ship.forEach(s => { if(!shipsBySerial.has(s.serial)) shipsBySerial.set(s.serial, []); shipsBySerial.get(s.serial).push(s); });
+  const pending = entries.filter(e => {
+    const l = shipsBySerial.get(e.serial);
+    if(!l || !l.length) return true;
+    const ek = dayKey(e.date);
+    return !l.some(s => { const sk = dayKey(s.shipDate); return sk && (!ek || sk >= ek); });
+  });
+
+  // ⭐ v2.75: 재인입 회차 — 같은 시리얼의 몇 번째 수리인지 (1차=최초, 2차 이상=재인입)
+  const visitOf = (e) => {
+    if(!e) return 1;
+    const l = entriesBySerial.get(e.serial);
+    if(!l || l.length <= 1) return 1;
+    const i = l.indexOf(e);
+    return i >= 0 ? i + 1 : 1;
+  };
+
+  const rows = [];
+  ship.forEach((s, idx) => {
+    const e = entryForShip(s);
+    const repairDate = e ? new Date(e.date) : null;
+    const shipDate = s.shipDate ? new Date(s.shipDate) : null;
+    const processDays = (repairDate && shipDate)
+      ? Math.max(0.1, (shipDate - repairDate) / 86400000)
+      : null;
+    const billed = e ? Number(e.total||0) + partsBilled(e) : 0;
+    rows.push({
+      no: idx+1,
+      serial: s.serial,
+      model: s.model || (e?.model || '-'),
+      works: s.works ? fixWorkStr(s.works) : ((e?.works||[]).map(workName).join(' / ')),
+      shipDate: s.shipDate || '-',
+      shipDay: dayKey(s.shipDate),   // ⭐ v2.74: 엑셀용 YYYY-MM-DD
+      visit: visitOf(e),             // ⭐ v2.75: 재인입 회차
+      processDays,
+      billed,
+      status: '출고완료',
+      bgrade: !!(e && String(e.note || '').includes('[B급]')),
+    });
+  });
+  pending.forEach((e) => {
+    rows.push({
+      no: rows.length + 1,
+      serial: e.serial,
+      model: e.model,
+      works: (e.works||[]).map(workName).join(' / '),
+      shipDate: '-',
+      shipDay: '',
+      visit: visitOf(e),
+      processDays: null,
+      billed: 0, // 미출고는 미청구
+      status: '출고대기',
+      bgrade: String(e.note || '').includes('[B급]'),
+    });
+  });
+  return rows;
+}
+
+function renderShipping() {
+  const rows = computeShipRows();
+  // 통계
+  const done = rows.filter(r => r.status === '출고완료').length;
+  const wait = rows.filter(r => r.status === '출고대기').length;
+  const processList = rows.filter(r => r.processDays !== null).map(r => r.processDays);
+  const avgProcess = processList.length ? processList.reduce((a,b)=>a+b,0)/processList.length : 0;
+  // 청구 금액 합계 (출고완료 기준)
+  const sumBilled = rows.filter(r => r.status === '출고완료').reduce((s,r) => s + (r.billed||0), 0);
+
+  document.getElementById('ship-kpi').innerHTML = `
+    <div class="card" style="padding:14px 16px">
+      <div style="font-size:12px;color:var(--text-3);font-weight:600;margin-bottom:6px">출고 완료</div>
+      <div style="font-size:22px;font-weight:700;letter-spacing:-.02em">${fmt.num(done)}<span style="font-size:13px;color:var(--text-2);margin-left:2px">건</span></div>
+    </div>
+    <div class="card" style="padding:14px 16px">
+      <div style="font-size:12px;color:var(--text-3);font-weight:600;margin-bottom:6px">출고 대기</div>
+      <div style="font-size:22px;font-weight:700;letter-spacing:-.02em">${fmt.num(wait)}<span style="font-size:13px;color:var(--text-2);margin-left:2px">건</span></div>
+    </div>
+    <div class="card" style="padding:14px 16px">
+      <div style="font-size:12px;color:var(--text-3);font-weight:600;margin-bottom:6px">평균 처리일</div>
+      <div style="font-size:22px;font-weight:700;letter-spacing:-.02em">${avgProcess.toFixed(1)}<span style="font-size:13px;color:var(--text-2);margin-left:2px">일</span></div>
+    </div>
+    <div class="card" style="padding:14px 16px">
+      <div style="font-size:12px;color:var(--text-3);font-weight:600;margin-bottom:6px">총 청구 금액</div>
+      <div style="font-size:22px;font-weight:700;letter-spacing:-.02em">${fmt.num(sumBilled)}<span style="font-size:13px;color:var(--text-2);margin-left:2px">원</span></div>
+      <div style="font-size:11px;color:var(--text-3);margin-top:4px">공임만 · 부품비 0원</div>
+    </div>
+  `;
+
+  // Table + 페이지네이션
+  const tbody = document.querySelector('#ship-table tbody');
+  // ⭐ v2.74: '전체 보기' 지원 — pageSize 'all'이면 한 번에 모두 표시
+  const pageSize = state.shippingPageSize === 'all' ? Math.max(1, rows.length) : Number(state.shippingPageSize) || 20;
+  const _psSel = document.getElementById('ship-page-size');
+  if(_psSel && _psSel.value !== String(state.shippingPageSize)) _psSel.value = String(state.shippingPageSize);
+  const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+  // 페이지 범위 보정 (필터 변경 등으로 페이지 초과 시)
+  if(state.shippingPage > totalPages) state.shippingPage = totalPages;
+  if(state.shippingPage < 1) state.shippingPage = 1;
+  const startIdx = (state.shippingPage - 1) * pageSize;
+  const rowsToShow = rows.slice(startIdx, startIdx + pageSize);
+
+  // ⭐ v2.71a: 상태(출고완료 배지) 컬럼 → '외관 상태' 컬럼 — 출고 여부는 출고일로 충분,
+  //   여기엔 제품 등급(B급)만 가운데 정렬로 표기. B급이 아니면 '-'.
+  tbody.innerHTML = rowsToShow.map(r => {
+    return `
+      <tr>
+        <td>${r.no}</td>
+        <td style="font-family:monospace;font-size:12.5px">${_escP(r.serial)}</td>
+        <td>${_escP(r.model)}</td>
+        <td>${_escP(r.works)}</td>
+        <td>${r.shipDate}</td>
+        <td>${r.processDays !== null ? r.processDays.toFixed(1)+'일' : '-'}</td>
+        <td style="text-align:right;font-variant-numeric:tabular-nums">${r.billed ? fmt.num(r.billed)+'원' : '-'}</td>
+        <td style="text-align:center">${r.bgrade ? '<span class="tag" style="background:rgba(245,158,11,.14);color:#f59e0b;border:1px solid rgba(245,158,11,.45);font-weight:700;">B급</span>' : '<span style="color:var(--text-3)">-</span>'}</td>
+      </tr>`;
+  }).join('') || '<tr><td colspan="8"><div class="empty">데이터가 없습니다</div></td></tr>';
+
+  // 페이지네이션 컨트롤 렌더
+  const pgEl = document.getElementById('ship-pagination');
+  if(pgEl) {
+    if(rows.length === 0) {
+      pgEl.innerHTML = '';
+    } else {
+      const fromN = startIdx + 1;
+      const toN = Math.min(startIdx + pageSize, rows.length);
+      pgEl.innerHTML = `
+        <div class="pg-info">${fromN}–${toN} / 총 ${fmt.num(rows.length)}건</div>
+        <div class="pg-buttons">
+          <button class="pg-btn" ${state.shippingPage<=1?'disabled':''} onclick="goShippingPage(1)">처음</button>
+          <button class="pg-btn" ${state.shippingPage<=1?'disabled':''} onclick="goShippingPage(${state.shippingPage-1})">이전</button>
+          <span class="pg-cur">${state.shippingPage} / ${totalPages}</span>
+          <button class="pg-btn" ${state.shippingPage>=totalPages?'disabled':''} onclick="goShippingPage(${state.shippingPage+1})">다음</button>
+          <button class="pg-btn" ${state.shippingPage>=totalPages?'disabled':''} onclick="goShippingPage(${totalPages})">끝</button>
+        </div>`;
+    }
+  }
+  renderSpecial();
+}
+
+/* ═══ 외부 작업 출고 (티오더 펌웨어·시리얼 작업, 건당 2,500원) ═══ */
+function specialReqRows() {
+  let t = state.raw && state.raw.specialReqs;
+  if(t && t._t === 'tbl') t = (t.rows || []).map(r => Object.fromEntries(t.cols.map((c, i) => [c, r[i]])));
+  return Array.isArray(t) ? t : [];
+}
+const _spD = v => { if(!v) return ''; const d = new Date(v); return isNaN(d) ? String(v).slice(0,10) : `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+const _spM = m => String(m || '-').replace(/_N$/i, '');
+const _spSt = {in:'작업 중', ready:'출고대기', shipped:'출고완료'};
+function _spBatches(rows) {
+  const g = new Map();
+  rows.forEach(r => { const k = r.batch || '-'; if(!g.has(k)) g.set(k, []); g.get(k).push(r); });
+  return [...g].map(([batch, l]) => {
+    const u = f => [...new Set(l.map(f).filter(Boolean))].sort();
+    const cnt = {in:0, ready:0, shipped:0};
+    l.forEach(r => { if(cnt[r.status] !== undefined) cnt[r.status]++; });
+    return {batch, l, cnt, models: u(r => _spM(r.model)), works: u(r => r.work), inAt: u(r => _spD(r.inAt))[0] || '-',
+      ships: u(r => r.status === 'shipped' ? _spD(r.shipDate) : ''),
+      amount: l.filter(r => r.status === 'shipped').reduce((s, r) => s + Number(r.price || 0), 0)};
+  }).sort((a, b) => b.inAt.localeCompare(a.inAt));
+}
+// ⭐ v2.82: 좌측 메뉴 '외부 작업 요청'(미출고: 작업 중·출고대기) / '외부 작업 출고'(출고완료) 두 탭으로 분리 (티오더 요청)
+const fwRows = tab => (state.filteredSpecial || []).filter(r => (r.status === 'shipped') === (tab === 'fwship'));
+function toggleSpBatch(tab, i) { const b = state.spB[tab][i].batch, k = tab + '|' + b; state.spOpen[k] = !state.spOpen[k]; renderSpecial(); }
+function renderSpecial() {
+  const kpi = (l, v, u) => `<div class="card" style="padding:14px 16px"><div style="font-size:12px;color:var(--text-3);font-weight:600;margin-bottom:6px">${l}</div><div style="font-size:22px;font-weight:700;letter-spacing:-.02em">${fmt.num(v)}<span style="font-size:13px;color:var(--text-2);margin-left:2px">${u}</span></div></div>`;
+  state.spB = {};
+  ['fwreq', 'fwship'].forEach(tab => {
+    const ship = tab === 'fwship', rows = fwRows(tab);
+    const n = s => rows.filter(r => r.status === s).length;
+    const bs = state.spB[tab] = _spBatches(rows);
+    document.querySelectorAll(`[data-fwcnt="${tab}"]`).forEach(e => { e.textContent = rows.length ? fmt.num(rows.length) : ''; });
+    document.getElementById(tab + '-kpi').innerHTML = ship
+      ? kpi('출고 대수', rows.length, '대') + kpi('청구 금액', rows.reduce((s, r) => s + Number(r.price || 0), 0), '원')
+      : kpi('작업 대기 대수', rows.length, '대') + kpi('작업 중', n('in'), '대') + kpi('출고대기', n('ready'), '대');   // v2.85: 묶음 카드 제외 (요청)
+    const cols = ship ? 7 : 6;
+    document.querySelector(`#${tab}-table tbody`).innerHTML = bs.map((b, i) => {
+      const open = !!state.spOpen[tab + '|' + b.batch];
+      const stat = ['ready', 'in'].filter(k => b.cnt[k]).map(k => `${_spSt[k]} ${fmt.num(b.cnt[k])}`).join(' · ');
+      const main = `<tr style="cursor:pointer" onclick="toggleSpBatch('${tab}',${i})">
+        <td>${open ? '▾' : '▸'} ${_escP(b.batch)}</td><td>${_escP(b.models.join(', ') || '-')}</td><td>${_escP(b.works.join(', ') || '-')}</td>
+        <td>${b.inAt}</td>${ship ? `<td>${b.ships.join(', ') || '-'}</td>` : ''}
+        <td style="text-align:right">${fmt.num(b.l.length)}</td>${ship ? `<td style="text-align:right;font-variant-numeric:tabular-nums">${b.amount ? fmt.num(b.amount) + '원' : '-'}</td>` : `<td>${stat}</td>`}</tr>`;
+      if(!open) return main;
+      const ser = b.l.map(r => `<tr><td style="font-family:monospace;font-size:12.5px">${_escP(r.serial)}</td><td>${ship ? _spD(r.shipDate) || '-' : _spSt[r.status] || r.status}</td></tr>`).join('');
+      return main + `<tr><td colspan="${cols}" style="padding:0 16px 12px;background:var(--hover-bg,#fafbfc)"><div style="max-height:320px;overflow:auto"><table class="data"><thead><tr><th>시리얼번호</th><th>${ship ? '출고일' : '상태'}</th></tr></thead><tbody>${ser}</tbody></table></div></td></tr>`;
+    }).join('') || `<tr><td colspan="${cols}"><div class="empty">${ship ? '외부 작업 출고 건이 없습니다' : '작업 대기 중인 외부 작업 요청이 없습니다'}</div></td></tr>`;
+  });
+}
+async function exportSpecialExcel(tab) {
+  const rows = fwRows(tab), name = tab === 'fwship' ? '외부작업출고' : '외부작업요청';
+  if(!rows.length) { toast('내보낼 데이터가 없습니다','error'); return; }
+  try { if(typeof XLSX === 'undefined') { toast('엑셀 라이브러리 로딩 중...','info'); await waitForXLSX(10); } }
+  catch(err) { toast('엑셀 라이브러리 로드 실패. 페이지 새로고침 후 다시 시도해주세요.','error'); return; }
+  const done = rows.filter(r => r.status === 'shipped');
+  const aoa = [
+    ['합계', `요청 ${rows.length}대 · 출고완료 ${done.length}대 / ${done.reduce((s, r) => s + Number(r.price || 0), 0).toLocaleString('ko-KR')}원`],
+    [],
+    ['요청일','시리얼번호','기종','작업','입고일','출고일','상태','금액'],
+    ...rows.map(r => [r.batch || '', r.serial, _spM(r.model), r.work || '', _spD(r.inAt), _spD(r.shipDate), _spSt[r.status] || r.status, r.status === 'shipped' ? Number(r.price || 0) : 0]),
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = [{wch:16},{wch:22},{wch:12},{wch:20},{wch:12},{wch:12},{wch:10},{wch:10}];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, name);
+  XLSX.writeFile(wb, `${name}_${new Date().toISOString().slice(0,10)}.xlsx`);
+  toast('엑셀 파일로 내보냈습니다');
+}
+
+/* ═══ 검사 결과 · 수리 승인 (v2.91) — 사내전산 검사요청 시트를 보여주고, 승인/거부는 확인 팝업 후 서버로 (승인 대기 건만) ═══ */
+const IR_ITEMS = [['power','전원'], ['screen','화면'], ['touch','터치'], ['func','기타기능'], ['exterior','외관']];
+const IR_ST = { wait:['승인 대기','#d97706'], approved:['수리 승인','#2563eb'], declined:['수리 안 함','#6b7280'], converted:['수리 진행','#16a34a'] };
+const IR_LOCAL_KEY = 'ir_decided_v1';
+const _irBtn = (bg, fg) => `style="padding:4px 10px;border-radius:6px;border:1px solid ${bg};background:${bg};color:${fg};font-size:12.5px;font-weight:600;cursor:pointer"`;
+function _irLocal() { try { return JSON.parse(localStorage.getItem(IR_LOCAL_KEY) || '{}'); } catch(e) { return {}; } }
+function _irSaveLocal(loc) { try { localStorage.setItem(IR_LOCAL_KEY, JSON.stringify(loc)); } catch(e) {} }
+function inspReqRows() {
+  let t = state.raw && state.raw.inspReqs;
+  if(t && t._t === 'tbl') t = (t.rows || []).map(r => Object.fromEntries(t.cols.map((c, i) => [c, r[i]])));
+  return (Array.isArray(t) ? t : []).slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+}
+function renderInspReq() {
+  const srv = inspReqRows(), loc = _irLocal();
+  // 방금 누른 승인/거부는 공개 데이터(5분 주기 갱신)에 반영되기 전까지 이 브라우저에서 먼저 보여줌
+  Object.keys(loc).forEach(id => { const s = srv.find(r => String(r.id) === id); if(s && s.status !== 'wait') delete loc[id]; });
+  _irSaveLocal(loc);
+  const rows = state.irRows = srv.map(r => (r.status === 'wait' && loc[r.id]) ? Object.assign({}, r, loc[r.id]) : r);
+  const n = s => rows.filter(r => r.status === s).length;
+  document.querySelectorAll('[data-ircnt]').forEach(e => { e.textContent = n('wait') ? fmt.num(n('wait')) : ''; });
+  const kpiEl = document.getElementById('inspreq-kpi');
+  if(!kpiEl) return;
+  const kpi = (l, v, c) => `<div class="card" style="padding:14px 16px"><div style="font-size:12px;color:var(--text-3);font-weight:600;margin-bottom:6px">${l}</div><div style="font-size:22px;font-weight:700;color:${c || 'inherit'}">${fmt.num(v)}<span style="font-size:13px;font-weight:600;margin-left:2px">대</span></div></div>`;
+  kpiEl.innerHTML = kpi('승인 대기', n('wait'), IR_ST.wait[1]) + kpi('수리 승인', n('approved') + n('converted')) + kpi('수리 안 함', n('declined')) + kpi('전체 검사', rows.length);
+  document.querySelector('#inspreq-table tbody').innerHTML = rows.map((r, i) => {
+    const [l, c] = IR_ST[r.status] || [r.status, '#6b7280'];
+    const act = r.status === 'wait'
+      ? ` <button ${_irBtn('#2563eb', '#fff')} onclick="irDecide(${i},'approved')">수리 승인</button> <button ${_irBtn('#e5e7eb', '#374151')} onclick="irDecide(${i},'declined')">수리 안 함</button>` : '';
+    const at = r.status !== 'wait' && r.statusAt ? ` <span style="font-size:11.5px;color:var(--text-3)">${_spD(r.statusAt)}</span>` : '';
+    return `<tr><td>${_spD(r.date) || '-'}</td><td>${_escP(_spM(r.model))}</td><td style="font-family:monospace;font-size:12.5px">${_escP(r.serial)}</td>
+      <td>${_escP(r.needText || '-')}</td><td style="text-align:right;font-variant-numeric:tabular-nums">${fmt.num(Number(r.labor || 0))}원</td>
+      <td><b style="color:${c}">${l}</b>${at}</td><td style="white-space:nowrap"><button ${_irBtn('#f3f4f6', '#374151')} onclick="irView(${i})">내역서 보기</button>${act}</td></tr>`;
+  }).join('') || `<tr><td colspan="7"><div class="empty">검사 결과가 없습니다</div></td></tr>`;
+}
+async function irDecide(i, decision) {
+  const r = (state.irRows || [])[i];
+  if(!r || r.status !== 'wait') return;
+  const what = decision === 'approved' ? `수리를 승인하시겠습니까?\n예상 공임비 ${fmt.num(Number(r.labor || 0))}원` : '수리하지 않고 검사만으로 마칠까요?';
+  if(!confirm(`${r.serial}\n\n${what}\n\n한 번 처리하면 되돌릴 수 없습니다.`)) return;
+  try {
+    const res = await fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify(_withAuth({ action: 'clientInspDecide', id: r.id, decision })) });
+    const j = await res.json();
+    const loc = _irLocal();
+    if(j.ok) {
+      loc[r.id] = { status: j.status, statusAt: j.statusAt }; _irSaveLocal(loc);
+      toast(decision === 'approved' ? `${r.serial} 수리 승인했습니다` : `${r.serial} 수리 안 함으로 처리했습니다`);
+    } else {
+      if(j.error === 'not_wait' && j.status) { loc[r.id] = { status: j.status }; _irSaveLocal(loc); }
+      toast({ not_wait: '이미 처리된 건입니다', not_found: '검사 건을 찾지 못했습니다', 'busy-lock': '서버가 바쁩니다. 잠시 후 다시 눌러 주세요' }[j.error] || ('처리 실패: ' + j.error), 'error');
+    }
+    renderInspReq();
+  } catch(e) { toast('서버 연결 실패. 잠시 후 다시 시도해 주세요', 'error'); }
+}
+// 검사 내역서 보기 — 읽기 전용 화면(엑셀 다운로드는 고객사가 금액을 고칠 수 있어 제공 안 함, 민규님 11/25). 양식은 사내 irPrint와 같음
+function irView(i) {
+  const r = (state.irRows || [])[i];
+  if(!r) return;
+  const w = window.open('', '_blank');
+  if(!w) { toast('팝업이 차단되었습니다 — 이 사이트의 팝업을 허용해 주세요', 'error'); return; }
+  const e = _escP, items = (r.items && typeof r.items === 'object') ? r.items : {};
+  const rows = IR_ITEMS.map(([k, l]) => { const v = items[k] || {};
+    return `<tr style="height:36pt"><td colspan="3" class="lb">${l}</td><td colspan="3" class="cv">${e(v.r || '정상')}</td><td colspan="6" class="lv">${e(v.n || '')}</td></tr>`; }).join('');
+  w.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>티오더패드_검사내역서_${e(r.serial)}</title>
+  <style>
+    body { margin: 24px auto; max-width: 820px; font-family: 'Pretendard', 'Malgun Gothic', sans-serif; color: #243447; font-size: 10pt; }
+    table { width: 100%; border-collapse: collapse; table-layout: fixed; } td { padding: 0 6px; vertical-align: middle; }
+    .title { font-size: 21pt; font-weight: 700; text-align: center; border: 1px solid #000; }
+    .hd { font-weight: 700; background: #EDF2F7; border: 1px solid #000; } .sec { font-weight: 700; color: #fff; background: #243F56; border: 1px solid #000; }
+    .lb { font-weight: 700; background: #F6F8FA; border: 1px solid #000; } .cv { text-align: center; border: 1px solid #000; } .lv { border: 1px solid #000; }
+    .op { border: 1px solid #000; white-space: pre-wrap; line-height: 1.5; vertical-align: top; padding: 6px; }
+    .fh { font-weight: 700; color: #fff; background: #243F54; text-align: center; } .fv { color: #243F54; background: #F3F6FA; }
+    .fp { color: #243F54; background: #E7EFF7; font-size: 13pt; font-weight: 700; text-align: right; }
+  </style></head><body>
+  <table><colgroup><col style="width:7.5%">${'<col style="width:8.41%">'.repeat(11)}</colgroup>
+    <tr style="height:44pt"><td colspan="12" class="title">티오더패드 검사 내역서</td></tr><tr style="height:14pt"><td colspan="12"></td></tr>
+    <tr style="height:22pt"><td colspan="2" class="hd">기종</td><td colspan="4" class="lv">${e(r.model)}</td><td colspan="2" class="hd">S/N</td><td colspan="4" class="lv">${e(r.serial)}</td></tr>
+    <tr style="height:14pt"><td colspan="12"></td></tr>
+    <tr style="height:27pt"><td colspan="12" class="sec">항목별 검수 결과</td></tr>
+    <tr style="height:22pt"><td colspan="3" class="hd" style="text-align:center">검사 항목</td><td colspan="3" class="hd" style="text-align:center">결과</td><td colspan="6" class="hd" style="text-align:center">특이사항</td></tr>
+    ${rows}
+    <tr style="height:14pt"><td colspan="12"></td></tr>
+    <tr style="height:27pt"><td colspan="12" class="sec">검사 소견</td></tr>
+    <tr style="height:88pt"><td colspan="12" class="op">${e(r.opinion || '')}</td></tr>
+    <tr style="height:34pt"><td colspan="3" class="fh">수리 필요 항목</td><td colspan="9" class="fv">${e(r.needText || '')}</td></tr>
+    <tr style="height:34pt"><td colspan="3" class="fh">예상 수리 공임비</td><td colspan="9" class="fp">${fmt.num(Number(r.labor || 0))}원</td></tr>
+  </table></body></html>`);
+  w.document.close();
+}
+
+function goShippingPage(n) {
+  state.shippingPage = n;
+  renderShipping();
+}
+
+/* ⭐ v2.74: 페이지당 조회 건수 변경 */
+function setShippingPageSize(v) {
+  state.shippingPageSize = (v === 'all') ? 'all' : (Number(v) || 20);
+  state.shippingPage = 1;
+  renderShipping();
+}
+
+/* ═══════════════════════════════════════════════════════════════
+ *  RENDER: 비용 비교 탭
+ * ═════════════════════════════════════════════════════════════ */
+function _escP(s) { return String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function _parsePartsObj(raw) {
+  if(!raw) return {};
+  if(typeof raw === 'object') return raw;
+  const str = String(raw).trim();
+  if(!str) return {};
+  try { const j = JSON.parse(str); if(j && typeof j === 'object') return j; } catch {}
+  const o = {};
+  str.split(/[&|]/).forEach(kv => {
+    const i = kv.indexOf('='); if(i < 1) return;
+    let k = kv.slice(0, i), v = kv.slice(i+1);
+    try { k = decodeURIComponent(k); } catch {}
+    const n = Number(v); if(k && n > 0) o[k] = n;
+  });
+  return o;
+}
+/* ⭐ v2.75g: 수리 불가(교품) 목록 계산 — 화면(renderExchange)과 엑셀 내보내기가
+   '완전히 같은 목록·같은 순서'를 쓰도록 공용 함수로 분리 (출고 목록의 computeShipRows와 같은 원리). */
+function _exchangeRows() {
+  // ⭐ v2.70k: 같은 id 중복 행(과거 이중 등록 잔재) 제거 — 사내전산과 건수 일치 (577 vs 584 불일치 해소)
+  const _seenX = new Set();
+  const exAll = ((state.raw && state.raw.exchange) || []).filter(x => {
+    const k = String(x.id || ((x.serial||'') + '|' + (x.date||'')));
+    if(_seenX.has(k)) return false; _seenX.add(k); return true;
+  });
+  // ⭐ v2.75f: 상단 공통 필터(기간·연도·분기·기종·제조년월·시리얼) 적용 — 처리일(x.date) 기준.
+  const f = state.filter || {};
+  let _from = f.dateFrom ? new Date(f.dateFrom) : null;
+  let _to = f.dateTo ? new Date(f.dateTo + 'T23:59:59') : null;
+  if(f.period && f.period !== 'all' && !f.dateFrom) {
+    const now = new Date();
+    if(f.period === 'thisMonth') { _from = new Date(now.getFullYear(), now.getMonth(), 1); _to = now; }
+    else if(f.period === 'lastMonth') { _from = new Date(now.getFullYear(), now.getMonth()-1, 1); _to = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59); }
+  }
+  const _QR = {Q1:[1,3], Q2:[4,6], Q3:[7,9], Q4:[10,12]};
+  const _isQ = ['Q1','Q2','Q3','Q4'].includes(f.quarter);
+  const _hasYear = f.year && f.year !== 'all';
+  const ex = exAll.filter(x => {
+    const d = x.date ? new Date(x.date) : null;
+    const okD = d && !isNaN(d.getTime());
+    if((_from || _to || _isQ || _hasYear) && !okD) return false;
+    if(_from && d < _from) return false;
+    if(_to && d > _to) return false;
+    if(_hasYear && d.getFullYear() !== Number(f.year)) return false;
+    if(_isQ) { const m = d.getMonth()+1; const [s1,e1] = _QR[f.quarter]; if(m < s1 || m > e1) return false; }
+    if(f.model && f.model !== 'all' && normalizeModel(x.model) !== normalizeModel(f.model)) return false;
+    if(f.yymm && f.yymm !== 'all' && extractYYMM(x.serial) !== f.yymm) return false;
+    if(f.serial && !String(x.serial||'').toLowerCase().includes(f.serial.toLowerCase())) return false;
+    return true;
+  });
+  // ⭐ v2.70k: 기종 칩 필터 — 표기는 _N 제거된 고객 노출용
+  const _mKey = (m) => String(m||'').replace(/_N$/i,'').toUpperCase() || '-';
+  window._excModelF = window._excModelF || 'all';
+  const models = [...new Set(ex.map(x => _mKey(x.model)))].sort();
+  if(window._excModelF !== 'all' && !models.includes(window._excModelF)) window._excModelF = 'all';
+  const fex = window._excModelF === 'all' ? ex : ex.filter(x => _mKey(x.model) === window._excModelF);
+  const rows = fex.slice().sort((a,b) => new Date(b.date||0) - new Date(a.date||0));
+  return { exAll, ex, fex, rows, models, _mKey };
+}
+
+// 수리 불가 건에 필요했던 작업 (예: 논배터리, PCB 교체, LCD 교체). 화면과 엑셀 공용
+function _excWorksTxt(x) { return (Array.isArray(x.works) ? x.works : []).map(w => workName(w)).join(', '); }
+
+function renderExchange() {
+  const { exAll, ex, fex: _fexPre, rows: _rowsPre, models, _mKey } = _exchangeRows();
+  const tbody = document.getElementById('exchange-tbody');
+  const cnt = document.getElementById('exchange-count');
+  if(!tbody) return;
+  const filterEl = document.getElementById('exchange-model-filter');
+  if(filterEl) {
+    const chip = (val, label, count) => {
+      const on = window._excModelF === val;
+      return `<button onclick="window._excModelF='${val}';renderExchange()" style="cursor:pointer;font-size:12px;font-weight:700;padding:5px 12px;border-radius:99px;border:1px solid ${on?'var(--accent,#2563eb)':'var(--line,#e5e7eb)'};background:${on?'var(--accent,#2563eb)':'transparent'};color:${on?'#fff':'var(--text-2,#555)'};">${label} ${count}</button>`;
+    };
+    filterEl.innerHTML = models.length > 1
+      ? chip('all', '전체', ex.length) + models.map(m => chip(m, m, ex.filter(x => _mKey(x.model) === m).length)).join('')
+      : '';
+  }
+  const fex = _fexPre;
+  const _hasPeriodF = ex.length !== exAll.length;
+  if(cnt) cnt.textContent = `${fmt.num(fex.length)}건${(window._excModelF!=='all' && ex.length !== fex.length) ? ` / 조회 ${fmt.num(ex.length)}건` : ''}${_hasPeriodF ? ` / 전체 ${fmt.num(exAll.length)}건` : ''}`;
+  if(!fex.length) {
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--text-3);padding:20px;">${_hasPeriodF ? '조회 기간에 해당하는 수리 불가 처리 내역이 없습니다.' : '수리 불가 처리 내역이 없습니다.'}</td></tr>`;
+    return;
+  }
+  const rows = _rowsPre;
+  // ⚠️ 엔지니어명(worker)은 고객 노출 금지 — 절대 렌더하지 않음
+  tbody.innerHTML = rows.map((x,i) => `
+    <tr>
+      <td>${i+1}</td>
+      <td style="font-family:monospace;">${_escP(x.serial||'-')}</td>
+      <td>${_escP(String(x.model||'-').replace(/_N$/i,''))}</td>  <!-- 교품은 재작업 전 기기 — _N 미표기 -->
+      <td style="text-align:left;">${_excWorksTxt(x) ? `<b>${_escP(_excWorksTxt(x))}</b> 작업 필요 → ` : ''}<span style="color:#a855f7;font-weight:700;">비용 초과</span>${Number(x.estimatedCost) > 0 ? ` <span style="color:var(--text-3);">(예상 수리비 ${fmt.won(Number(x.estimatedCost))})</span>` : ''}</td>
+      <td>${fmt.date(x.date)}</td>
+    </tr>`).join('');
+}
+
+function _isConsumablePart(stockItem) {
+  // 소모성: 재고 체크박스(consumable=1) 또는 이름에 '필름' 포함 (필름·보호지류)
+  if(!stockItem) return false;
+  if(Number(stockItem.consumable) === 1) return true;
+  return /필름/.test(String(stockItem.name||''));
+}
+
+function renderParts() {
+  const stock = (state.raw && state.raw.stock) || [];
+
+  // ── 재고 현황 (전체, 소모성 포함, 기종별 그룹) ──
+  const stockListEl = document.getElementById('parts-stock-list');
+  if(stockListEl) {
+    if(!stock.length) {
+      stockListEl.innerHTML = `<div style="color:var(--text-3);font-size:13px;padding:12px 0;">재고 데이터가 없습니다.</div>`;
+    } else {
+      const groups = {};
+      stock.forEach(st => { const m = st.model || '공용'; (groups[m] = groups[m]||[]).push(st); });
+      const modelOrder = Object.keys(groups).sort((a,b) => a==='공용' ? -1 : b==='공용' ? 1 : a.localeCompare(b));
+      stockListEl.innerHTML = modelOrder.map(m => `
+        <div style="margin-bottom:6px;">
+          <div style="font-size:12px;font-weight:700;color:var(--text-2);margin-bottom:4px;">${_escP(m)}</div>
+          ${groups[m].map(st => {
+            const low = st.minQty && st.qty <= st.minQty;
+            return `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 8px;border-radius:6px;${low?'background:rgba(239,68,68,.08);':''}font-size:12.5px;">
+              <span>${_escP(st.name)}</span>
+              <span style="font-weight:700;${low?'color:#ef4444;':'color:var(--text-1);'}">${fmt.num(st.qty)}개${low?' ⚠️':''}</span>
+            </div>`;
+          }).join('')}
+        </div>`).join('');
+    }
+  }
+
+  // ── 건별 필터 옵션 채우기 + 렌더 ──
+  const mSel = document.getElementById('pe-model');
+  const pSel = document.getElementById('pe-part');
+  if(mSel && mSel.options.length <= 1) {
+    [...new Set(stock.map(st => st.model).filter(m => m && m !== '공용'))].sort()
+      .forEach(m => { const o=document.createElement('option'); o.value=m; o.textContent=m; mSel.appendChild(o); });
+  }
+  if(pSel && pSel.options.length <= 1) {
+    stock.slice().sort((a,b)=>String(a.name).localeCompare(String(b.name)))
+      .forEach(st => { const o=document.createElement('option'); o.value=st.name; o.textContent=st.name; pSel.appendChild(o); });
+  }
+  renderPartsEntries();
+}
+
+// 건별 사용 부품 — ⭐ 출고 데이터 기준: 출고된 기기마다 사용 부품 표시 (재고 등록 부품만·소모성 제외)
+function _peRows() {
+  const stock = (state.raw && state.raw.stock) || [];
+  const ships = state.filteredShip || state.raw.shipLog || [];
+  const entries = state.raw.entries || [];
+  const stockByName = {};
+  stock.forEach(st => { stockByName[String(st.name).trim().toLowerCase()] = st; });
+  // ⭐ v2.72: 재인입 대응 — 출고 행마다 '그 출고일 이전 등록된 가장 최근' 수리 기록을 짝지음
+  const _peDayKey = (v) => { const d = new Date(v); return isNaN(d) ? '' : d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+  const entriesBySer = {};
+  entries.forEach(e => { const k = String(e.serial||'').trim(); if(k){ (entriesBySer[k] = entriesBySer[k] || []).push(e); } });
+  Object.values(entriesBySer).forEach(l => l.sort((a,b) => _peDayKey(a.date).localeCompare(_peDayKey(b.date))));
+  const _peEntryForShip = (sh) => {
+    const l = entriesBySer[String(sh.serial||'').trim()];
+    if(!l || !l.length) return undefined;
+    if(l.length === 1) return l[0];
+    const sk = _peDayKey(sh.shipDate);
+    if(!sk) return l[l.length - 1];
+    for(let i = l.length - 1; i >= 0; i--) { const ek = _peDayKey(l[i].date); if(ek && ek <= sk) return l[i]; }
+    return l[0];
+  };
+  const fModel = document.getElementById('pe-model')?.value || '';
+  const fPart = document.getElementById('pe-part')?.value || '';
+  return ships
+    .map(sh => {
+      const e = _peEntryForShip(sh);
+      const parts = e ? Object.keys(_parsePartsObj(e.parts))
+        .map(n => stockByName[String(n).trim().toLowerCase()])
+        .filter(st => st && !_isConsumablePart(st))
+        .map(st => st.name) : [];
+      return {
+        serial: sh.serial || '-',
+        model: (e && e.model) || sh.model || '-',
+        shipDate: sh.shipDate || '',
+        works: e ? (e.works||[]).map(w=>workName(w)).join(', ') : (fixWorkStr(sh.works) || '-'),
+        parts: [...new Set(parts)]
+      };
+    })
+    .filter(r => r.parts.length)
+    .filter(r => !fModel || r.model === fModel)
+    .filter(r => !fPart || r.parts.includes(fPart))
+    .sort((a,b) => new Date(b.shipDate||0) - new Date(a.shipDate||0));
+}
+
+function renderPartsEntries() {
+  const tbody = document.getElementById('parts-entries-tbody');
+  const countEl = document.getElementById('parts-entries-count');
+  if(!tbody) return;
+  const rows = _peRows();
+  if(countEl) countEl.textContent = `${fmt.num(rows.length)}건`;
+  tbody.innerHTML = rows.length ? rows.slice(0, 300).map(r => `
+    <tr>
+      <td style="font-family:monospace;">${_escP(r.serial)}</td>
+      <td>${_escP(r.model)}</td>
+      <td>${fmt.date(r.shipDate)}</td>
+      <td>${_escP(r.works)}</td>
+      <td style="text-align:left;">${r.parts.map(n=>_escP(n)).join(', ')}</td>
+    </tr>`).join('') : `<tr><td colspan="5" style="text-align:center;color:var(--text-3);padding:20px;">조건에 맞는 내역이 없습니다 — 부품 상세는 <b>2026-07-03 출고분부터</b> 표시됩니다.</td></tr>`;
+}
+
+/* 부품 단가 탭: 고객사가 부품 1개 단가를 입력 → 서버가 '작업별 부품 구성'으로 기종별 작업 부품비(modelParts)를 다시 계산해 저장 */
+function renderPartPrices() {
+  const ps = (state.raw && state.raw.priceSettings) || {};
+  const prices = ps.partPrices || {};
+  window._ppShown = Object.assign({}, prices);   // 저장 때 '화면을 그린 시점 값'과 비교 (자동 갱신으로 바뀐 남의 단가를 되돌리지 않게)
+  const stock = ((state.raw && state.raw.stock) || []).slice()
+    .sort((a, b) => String(a.model).localeCompare(String(b.model)) || String(a.name).localeCompare(String(b.name)));
+  const tb = document.getElementById('pp-tbody');
+  if(tb) {
+    tb.innerHTML = stock.length ? stock.map(st => {
+      const v = prices[st.name];
+      return `<tr>
+        <td>${_escP(st.model || '공용')}</td>
+        <td style="text-align:left;">${_escP(st.name)}</td>
+        <td><input type="number" min="0" step="1" inputmode="numeric" data-part="${_escP(st.name)}" value="${v === undefined ? '' : Number(v)}" placeholder="미입력"
+          style="width:140px;padding:5px 8px;border:1px solid var(--border,#e5e7eb);border-radius:6px;background:transparent;color:inherit;text-align:right;"></td>
+      </tr>`;
+    }).join('') : `<tr><td colspan="3" style="text-align:center;color:var(--text-3);padding:20px;">부품 목록이 없습니다.</td></tr>`;
+  }
+  const mt = document.getElementById('pp-model-tbody');
+  if(mt) {
+    const mpAll = ps.modelParts || {};
+    const cols = ['nonbat', 'nonbat_nc', 'pcb', 'panel', 'cover', '_common'];   // MB수리는 부품 구성이 없어 표시 안 함
+    const models = Object.keys(mpAll).filter(m => /N$/i.test(m.replace(/[_\s-]/g, ''))).sort();   // 논배터리 기종만
+    mt.innerHTML = models.length ? models.map(m => `<tr><td>${_escP(m)}</td>${cols.map(k => `<td>${fmt.won(Number(mpAll[m][k]) || 0)}</td>`).join('')}</tr>`).join('')
+      : `<tr><td colspan="7" style="text-align:center;color:var(--text-3);padding:20px;">부품비 정보가 없습니다.</td></tr>`;
+  }
+}
+
+async function savePartPrices() {
+  const ps = (state.raw && state.raw.priceSettings) || {};
+  const old = window._ppShown || ps.partPrices || {};
+  const changes = {};
+  let bad = '';
+  document.querySelectorAll('#pp-tbody input[data-part]').forEach(inp => {
+    const name = inp.dataset.part, raw = inp.value.trim();
+    const was = old[name] === undefined ? '' : String(Number(old[name]));
+    if(raw === was) return;
+    if(raw === '') { changes[name] = ''; return; }   // 비우면 단가 삭제
+    const n = Number(raw);
+    if(!Number.isFinite(n) || n < 0 || n > 10000000 || Math.round(n) !== n) { bad = name; return; }
+    changes[name] = n;
+  });
+  if(bad) { toast(`${bad}: 0 이상 정수(원)로 입력해 주세요`, 'error'); return; }
+  const names = Object.keys(changes);
+  if(!names.length) { toast('바뀐 단가가 없습니다'); return; }
+  const list = names.slice(0, 8).map(n => `- ${n}: ${changes[n] === '' ? '삭제' : fmt.num(changes[n]) + '원'}`).join('\n') + (names.length > 8 ? `\n외 ${names.length - 8}개` : '');
+  if(!confirm(`부품 단가 ${names.length}개를 저장할까요?\n\n${list}\n\n저장하면 기종별 작업 부품비가 다시 계산되어 비용 비교와 사내 원가 계산에 바로 반영됩니다.`)) return;
+  const btn = document.getElementById('pp-save-btn');
+  if(btn) { btn.disabled = true; btn.textContent = '저장 중...'; }
+  try {
+    const res = await fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify(_withAuth({ action: 'clientSavePartPrices', pricesJson: JSON.stringify(changes) })) });
+    const j = await res.json();
+    if(!j.ok) {
+      toast({ bad_price: '단가는 0 이상 정수(원)로 입력해 주세요', unknown_part: '목록에 없는 부품이 있습니다. 새로고침 후 다시 시도해 주세요', 'busy-lock': '서버가 바쁩니다. 잠시 후 다시 눌러 주세요' }[j.error] || ('저장 실패: ' + j.error), 'error');
+      return;
+    }
+    // 서버가 다시 계산한 값으로 화면 갱신 (다음 자동 갱신 전까지도 바로 보이게)
+    const cur = state.raw.priceSettings = state.raw.priceSettings || {};   // 그사이 자동 갱신됐어도 지금 데이터에 반영
+    cur.partPrices = j.partPrices || {};
+    cur.modelParts = j.modelParts || cur.modelParts;
+    window._nmpCache = null;
+    renderPartPrices();
+    if(state.charts.vendor) renderCost();
+    const upd = (j.updated || []).map(u => u.replace(/ (\S+)$/, (_, w) => ' ' + (w === '필름' ? w : workName(w))));
+    toast(`부품 단가 ${names.length}개를 저장했습니다${upd.length ? ` (부품비 다시 계산: ${upd.join(', ')})` : ''}`);
+  } catch(e) { toast('서버 연결 실패. 잠시 후 다시 시도해 주세요', 'error'); }
+  finally { if(btn) { btn.disabled = false; btn.textContent = '저장'; } }
+}
+
+function exportPartsEntriesCSV() {
+  const rows = _peRows();
+  if(!rows.length) { alert('내보낼 내역이 없습니다.'); return; }
+  const today = new Date().toISOString().slice(0,10);
+  const aoa = [
+    ['시리얼','기종','출고일','수리 항목','사용 부품'],
+    ...rows.map(r => [r.serial, r.model, fmt.date(r.shipDate), r.works, r.parts.join(', ')])
+  ];
+  // ⭐ 진짜 엑셀(.xlsx)로 내보내기 — 한글 깨짐·연결 프로그램 문제 없음
+  if(typeof XLSX !== 'undefined') {
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = [{wch:18},{wch:10},{wch:12},{wch:24},{wch:90}];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, '건별 사용 부품');
+    XLSX.writeFile(wb, `출고건별_사용부품_${today}.xlsx`);
+    return;
+  }
+  // 폴백: CSV(BOM)
+  const csv = '\uFEFF' + aoa.map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `출고건별_사용부품_${today}.csv`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function renderCost() {
+  const data = state.filtered;
+  const modelPartsAll = getNormalizedModelParts();
+
+  // ─── 비용 비교용 단가 (admin과 동일하게 하드코딩) ───
+  const ps = (state.raw && state.raw.priceSettings) || {};
+  const TAECLAST = { pcb:72000, panel:65000, board:23000, wash:7000, sw:3000, filmL:4000, filmB:1000 };   // ⭐ v2.75m: 필름 부착비 (액정 4,000 + 후면 1,000, 건당)
+  const FORMS_LABOR = { pcb:15180, panel:10450, board:10450 };
+  // ⭐ v2.75m: 논배 부품도 작업 종류에 맞게 — 포함(백커버 부품 포함 단가) vs 커버X(nonbat_nc 단가)
+  const nbPartsOf = (e, mp) => {
+    const ws = e.works || [];
+    if(ws.includes('nonbat') || ws.includes('nonbat_full')) return Number(mp['nonbat']) || 0;
+    return Number(mp['nonbat_nc']) || Number(mp['nonbat']) || 0;
+  };
+  // ⭐ v2.75m: 필름(액정보호+후면보호) — 폼즈는 부착 공임 무상, 부품비만 1건 1회(_common)
+  const filmPartsOf = mp => Number(mp['_common']) || 0;
+  const NEW_PRICE = Number(ps.newProduct) || NEW_UNIT_PRICE;
+
+  // 기종 표기: 단가표의 원래 이름(S2_N 등)을 쓰고, 없으면 기록된 이름 그대로
+  const modelLabel = {};
+  Object.keys(ps.modelParts || {}).forEach(m => { modelLabel[normalizeModel(m)] = m; });
+  const labelOf = m => modelLabel[normalizeModel(m)] || String(m || '-');
+  const isNb = w => w === 'nonbat' || w === 'nonbat_nc' || w === 'nonbat_full';
+  // 논배터리 기종은 이름 끝이 N인 것(S2_N, S2PRO_N, T2N)만. 구형 S2, S2PRO는 논배터리 통계에서 뺌
+  const isNbModel = e => /N$/.test(normalizeModel(e.model));
+  // 건별 실제 부품비 = 작업별 부품 단가 합 + 필름(1건 1회). lcd, mb는 옛 키 이름
+  const W_ALIAS = { lcd:'panel', mb:'board' };
+  const entryPartsOf = (e, mp) => {
+    const ws = [...new Set((e.works || []).map(w => W_ALIAS[w] || w))];
+    let p = filmPartsOf(mp);
+    if(ws.some(isNb)) p += nbPartsOf(e, mp);
+    ws.forEach(w => { if(!isNb(w)) p += Number(mp[w]) || 0; });
+    return p;
+  };
+  const sortByCount = (a, b) => b.n - a.n;
+
+  // 0) 논배터리 태블릿 1대 제작 비용, 기종별. 논배터리 작업이 있는 건의 실제 공임(e.total) + 부품비
+  const unitEl = document.getElementById('unit-cost-tbody');
+  if(unitEl) {
+    const byM = {};
+    data.forEach(e => {
+      if(!(e.works || []).some(isNb) || !isNbModel(e)) return;
+      const k = labelOf(e.model);
+      const mp = modelPartsAll[normalizeModel(e.model)] || {};
+      const g = byM[k] = byM[k] || { m:k, n:0, labor:0, parts:0 };
+      g.n++; g.labor += Number(e.total) || 0; g.parts += entryPartsOf(e, mp);
+    });
+    const list = Object.values(byM).sort(sortByCount);
+    const sum = list.reduce((s, g) => ({ m:'전체', n:s.n+g.n, labor:s.labor+g.labor, parts:s.parts+g.parts }), { m:'전체', n:0, labor:0, parts:0 });
+    const row = (g, strong) => {
+      const tot = g.labor + g.parts, per = g.n ? Math.round(tot / g.n) : 0;
+      const pct = NEW_PRICE > 0 ? Math.round((1 - per / NEW_PRICE) * 100) : 0;
+      return `<tr${strong ? ' style="background:var(--bg-2,rgba(148,163,184,.08));font-weight:700;"' : ''}>
+        <td>${_escP(g.m)}</td>
+        <td>${fmt.num(g.n)}대</td>
+        <td>${fmt.won(g.labor)}</td>
+        <td>${fmt.won(g.parts)}</td>
+        <td>${fmt.won(tot)}</td>
+        <td style="font-weight:800;">${fmt.won(per)}</td>
+        <td><span style="color:#047857;font-weight:700;">${pct}% 저렴</span> <span style="color:var(--text-3);font-size:11px;">(새제품 ${fmt.won(NEW_PRICE)})</span></td>
+      </tr>`;
+    };
+    unitEl.innerHTML = list.length
+      ? list.map(g => row(g)).join('') + (list.length > 1 ? row(sum, true) : '')
+      : `<tr><td colspan="7" style="text-align:center;color:var(--text-3);padding:20px;">조회 조건에 맞는 논배터리 작업이 없습니다.</td></tr>`;
+  }
+
+  // 1) 논배터리 AS 비용 vs 새제품. 맨 위 표와 같은 실제 건별 비용(공임 e.total + 부품비), 기종 버튼으로 골라 봄
+  const nonbatAll = data.filter(e => (e.works || []).some(isNb) && isNbModel(e));
+  const nbModels = [...new Set(nonbatAll.map(e => labelOf(e.model)))].sort((a, b) => nonbatAll.filter(e => labelOf(e.model) === b).length - nonbatAll.filter(e => labelOf(e.model) === a).length);
+  window._nbModelF = window._nbModelF || 'all';
+  if(window._nbModelF !== 'all' && !nbModels.includes(window._nbModelF)) window._nbModelF = 'all';
+  const chipEl = document.getElementById('nb-model-chips');
+  if(chipEl) {
+    window._nbModels = ['all', ...nbModels];   // 버튼은 번호로만 고름(기종명을 onclick 코드에 넣지 않음)
+    const chip = (val, label) => {
+      const on = window._nbModelF === val;
+      return `<button onclick="window._nbModelF=window._nbModels[${window._nbModels.indexOf(val)}];renderCost()" style="cursor:pointer;font-size:12px;font-weight:700;padding:5px 12px;border-radius:99px;border:1px solid ${on?'var(--accent,#2563eb)':'var(--line,#e5e7eb)'};background:${on?'var(--accent,#2563eb)':'transparent'};color:${on?'#fff':'var(--text-2,#555)'};">${_escP(label)}</button>`;
+    };
+    chipEl.innerHTML = nbModels.length > 1 ? chip('all', '전체') + nbModels.map(m => chip(m, m)).join('') : '';
+  }
+  const nonbatData = window._nbModelF === 'all' ? nonbatAll : nonbatAll.filter(e => labelOf(e.model) === window._nbModelF);
+  const nonbatCount = nonbatData.length;
+  const totalAS = nonbatData.reduce((s, e) => s + (Number(e.total) || 0) + entryPartsOf(e, modelPartsAll[normalizeModel(e.model)] || {}), 0);
+  const totalNew = nonbatCount * NEW_PRICE;
+  const save = totalNew - totalAS;
+  const savePct = totalNew > 0 ? (save/totalNew*100) : 0;
+  const perAS = Math.round(totalAS / Math.max(nonbatCount, 1));
+
+  document.getElementById('cost-as').innerHTML = fmt.num(totalAS) + '<span class="unit">원</span>';
+  document.getElementById('cost-as-sub').textContent = `${fmt.num(nonbatCount)}대, 대당 평균 ${fmt.num(perAS)}원 (공임 + 부품, 함께 한 LCD, PCB 교체 포함)`;
+  document.getElementById('cost-new').innerHTML = fmt.num(totalNew) + '<span class="unit">원</span>';
+  document.getElementById('cost-new-sub').textContent = `${fmt.num(nonbatCount)}대 × ${fmt.num(NEW_PRICE)}원`;
+  document.getElementById('cost-save').innerHTML = fmt.num(save) + '<span class="unit">원</span>';
+  document.getElementById('cost-save-pct').textContent = `${savePct.toFixed(0)}% 절감, 대당 ${fmt.num(NEW_PRICE - perAS)}원`;
+
+  // 2) 업체별 수리비 비교 (PCB/LCD/MB만, 논배터리 제외)
+  // 태클라스트 = 세척비(7000) + S/W 설치비(3000) + 작업단가 (외주 단가 = 부품+공임 포함)
+  // ⭐ 볼타레스 = 공임 + 부품원가 (실제 수리 원가). 태클라스트 외주가와 공정 비교를 위해 항상 부품 포함.
+  // (필름 재부착 비교는 공임 단가 확정 후 반영 예정 — 2026-08-27 보류)
+  let estimated = 0;
+  let actualLabor = 0;   // 공임비 합산
+  let actualParts = 0;   // 부품비 합산
+  let venCount = 0;
+  data.forEach(e => {
+    const ws = new Set(e.works || []);
+    const hasCompWork = ws.has('pcb') || ws.has('panel') || ws.has('board');
+    if(!hasCompWork) return;
+    venCount++;
+    const mp = modelPartsAll[normalizeModel(e.model)] || {};
+    let taec = TAECLAST.wash + TAECLAST.sw; // 세척비 + S/W 설치비 (타사 작업 있는 건에만)
+    // ⭐ v2.75m: 필름 비교 — 태클라스트는 부착비 5,000원/건, 폼즈는 부품비만(공임 무상).
+    //   논배 작업이 있는 건은 논배 카드에서 이미 필름을 계상하므로 여기선 제외 (이중 계상 방지)
+    const hasNbWork = ws.has('nonbat') || ws.has('nonbat_nc') || ws.has('nonbat_full');
+    if(!hasNbWork) { taec += TAECLAST.filmL + TAECLAST.filmB; actualParts += filmPartsOf(mp); }
+    if(ws.has('pcb'))   { taec += TAECLAST.pcb;   actualLabor += FORMS_LABOR.pcb;   actualParts += (Number(mp.pcb)||0); }
+    if(ws.has('panel')) { taec += TAECLAST.panel; actualLabor += FORMS_LABOR.panel; actualParts += (Number(mp.panel)||0); }
+    if(ws.has('board')) { taec += TAECLAST.board; actualLabor += FORMS_LABOR.board; actualParts += (Number(mp.board)||0); }
+    estimated += taec;
+  });
+  // ⭐ 볼타레스 실제 원가 = 공임 + 부품 (외주 단가와 공정 비교)
+  const actual = actualLabor + actualParts;
+  const venSave = estimated - actual;
+  const venSavePct = estimated > 0 ? (venSave/estimated*100) : 0;
+
+  // 항목별 차트 (PCB / LCD / MB 각각의 평균 단가) — sub 표시에도 사용
+  const buckets = { 'PCB 교체':{e:0,a:0,c:0}, 'LCD 교체':{e:0,a:0,c:0}, 'MB수리':{e:0,a:0,c:0} };
+  data.forEach(e => {
+    const ws = new Set(e.works||[]);
+    const mp = modelPartsAll[normalizeModel(e.model)] || {};
+    // 항목별 평균 단가 — 태클라스트는 작업당 세척비 7,000 + S/W 설치 3,000원 추가, 양쪽 모두 부품비 포함
+    if(ws.has('pcb'))   { buckets['PCB 교체'].e += TAECLAST.pcb   + TAECLAST.wash + TAECLAST.sw; buckets['PCB 교체'].a += FORMS_LABOR.pcb   + (Number(mp.pcb)||0);   buckets['PCB 교체'].c++; }
+    if(ws.has('panel')) { buckets['LCD 교체'].e += TAECLAST.panel + TAECLAST.wash + TAECLAST.sw; buckets['LCD 교체'].a += FORMS_LABOR.panel + (Number(mp.panel)||0); buckets['LCD 교체'].c++; }
+    if(ws.has('board')) { buckets['MB수리'].e += TAECLAST.board   + TAECLAST.wash + TAECLAST.sw; buckets['MB수리'].a += FORMS_LABOR.board   + (Number(mp.board)||0); buckets['MB수리'].c++; }
+  });
+  // 볼타레스 항목별 1건당 평균 단가 (태클라스트 카드와 동일한 형식으로 표시)
+  const vAvg = (k) => buckets[k].c > 0 ? Math.round(buckets[k].a/buckets[k].c) : 0;
+
+  document.getElementById('ven-count').textContent = venCount;
+  document.getElementById('ven-est').innerHTML = fmt.num(estimated) + '<span class="unit">원</span>';
+  document.getElementById('ven-actual').innerHTML = fmt.num(actual) + '<span class="unit">원</span>';
+  document.getElementById('ven-actual-sub').innerHTML = `PCB ${fmt.num(vAvg('PCB 교체'))} / LCD ${fmt.num(vAvg('LCD 교체'))} / MB ${fmt.num(vAvg('MB수리'))}<br><span style="color:var(--text-3);font-size:11px;">1건당 평균 (공임+부품) · 필름은 부품비만 (부착 공임 무상)</span>`;
+  document.getElementById('ven-save').innerHTML = fmt.num(venSave) + '<span class="unit">원</span>';
+  document.getElementById('ven-save-pct').textContent = venCount > 0 ? `${venSavePct.toFixed(0)}% 저렴 · 건당 ${fmt.num(Math.round(venSave/Math.max(venCount,1)))}원 절감` : '데이터 없음';
+
+  const labels = Object.keys(buckets);
+  const estData = labels.map(k => buckets[k].c > 0 ? Math.round(buckets[k].e/buckets[k].c) : 0);
+  const actData = labels.map(k => buckets[k].c > 0 ? Math.round(buckets[k].a/buckets[k].c) : 0);
+
+  destroyChart('vendor');
+  state.charts.vendor = new Chart(document.getElementById('chart-vendor'), {
+    type:'bar',
+    data:{
+      labels,
+      datasets:[
+        { label:'태클라스트 단가', data:estData, backgroundColor:'#fda4af', borderRadius:6 },
+        { label:'폼즈 AS 비용', data:actData, backgroundColor:'#86efac', borderRadius:6 },
+      ],
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ position:'top', align:'center', labels:{ boxWidth:12, padding:12, font:{size:11} } } },
+      scales:{
+        y:{ beginAtZero:true, ticks:{ callback:v=>fmt.num(v)+'원', font:{size:10} }, grid:{ color:'#f1f5f9' } },
+        x:{ ticks:{ font:{size:11} }, grid:{ display:false } },
+      },
+    },
+  });
+
+  // 월별 누적 절감액 = 논배터리 AS 절감 + 업체별 비교 절감 (각각 구분)
+  const monthly = {};
+  data.forEach(e => {
+    const ym = fmt.ym(e.shipDate || e.date);  // 출고월 기준
+    if(!monthly[ym]) monthly[ym] = { nonbat:0, comp:0 };
+    const ws = new Set(e.works || []);
+    const mp = modelPartsAll[normalizeModel(e.model)] || {};
+
+    // (1) 논배터리 절감: 새제품 가격 - (공임 + 부품비)   ⭐ v2.75e: 논배 계열 전부
+    if((ws.has('nonbat') || ws.has('nonbat_nc') || ws.has('nonbat_full')) && isNbModel(e)) {
+      const nbCost = (Number(e.total) || 0) + entryPartsOf(e, mp);   // 카드와 같은 실제 건별 비용
+      monthly[ym].nonbat += (NEW_PRICE - nbCost);
+    }
+
+    // (2) 업체별 비교 절감: 태클라스트 - 볼타레스 (논배터리 제외, 세척비+S/W 포함)
+    //   (1)에 이미 들어간 논배터리 건은 함께 한 PCB, LCD 비용까지 (1)에서 계산했으므로 여기서 빼서 같은 건을 두 번 세지 않음
+    const hasComp = ws.has('pcb') || ws.has('panel') || ws.has('board');
+    const inNb = (ws.has('nonbat') || ws.has('nonbat_nc') || ws.has('nonbat_full')) && isNbModel(e);
+    if(hasComp && !inNb) {
+      let taec = TAECLAST.wash + TAECLAST.sw;
+      let forms = 0;
+      const hasNbW = ws.has('nonbat') || ws.has('nonbat_nc') || ws.has('nonbat_full');
+      if(!hasNbW) { taec += TAECLAST.filmL + TAECLAST.filmB; forms += filmPartsOf(mp); }   // ⭐ v2.75m
+      if(ws.has('pcb'))   { taec += TAECLAST.pcb;   forms += FORMS_LABOR.pcb   + (Number(mp.pcb)||0); }
+      if(ws.has('panel')) { taec += TAECLAST.panel; forms += FORMS_LABOR.panel + (Number(mp.panel)||0); }
+      if(ws.has('board')) { taec += TAECLAST.board; forms += FORMS_LABOR.board + (Number(mp.board)||0); }
+      monthly[ym].comp += (taec - forms);
+    }
+  });
+  const ms = Object.keys(monthly).sort().slice(-6);
+  let cumNb = 0, cumComp = 0;
+  const cumNbData = ms.map(m => { cumNb += monthly[m].nonbat; return Math.round(cumNb/10000); });
+  const cumCompData = ms.map(m => { cumComp += monthly[m].comp; return Math.round(cumComp/10000); });
+  const totalCum = cumNb + cumComp; // 총 누적 절감액 (원)
+
+  // 총합 표시
+  const totalEl = document.getElementById('savings-total');
+  if(totalEl) totalEl.textContent = `총 누적 절감 ${fmt.num(Math.round(totalCum))}원`;
+
+  destroyChart('savings');
+  state.charts.savings = new Chart(document.getElementById('chart-savings'), {
+    type:'line',
+    data:{
+      labels: ms.map(m => parseInt(m.slice(5))+'월'),
+      datasets:[
+        {
+          label:'논배터리 AS 절감',
+          data: cumNbData,
+          borderColor:'#8b5cf6',
+          backgroundColor:'rgba(139,92,246,.12)',
+          fill:true, tension:.4,
+          pointRadius:4, pointBackgroundColor:'#8b5cf6',
+        },
+        {
+          label:'업체별 수리비 절감',
+          data: cumCompData,
+          borderColor:'#10b981',
+          backgroundColor:'rgba(16,185,129,.12)',
+          fill:true, tension:.4,
+          pointRadius:4, pointBackgroundColor:'#10b981',
+        },
+      ],
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{ display:true, position:'top', align:'center', labels:{ boxWidth:12, padding:12, font:{size:11} } } },
+      scales:{
+        y:{ beginAtZero:true, ticks:{ callback:v=>v+'만', font:{size:10} }, grid:{ color:'#f1f5f9' } },
+        x:{ ticks:{ font:{size:11} }, grid:{ display:false } },
+      },
+    },
+  });
+}
+
+/* ═══════════════════════════════════════════════════════════════
+ *  RENDER: 알림 센터
+ * ═════════════════════════════════════════════════════════════ */
+// ⭐ v2.75a: 기능 업데이트 소식 — 배포할 때 여기에 항목을 추가하면 알림 센터에 표시됩니다 (최신이 위).
+//   '정보' 분류라 미확인 뱃지(긴급·경고만 카운트)에는 영향 없음.
+const UPDATE_NOTES = [
+  { date: '2026-09-11', title: '📱 T2N 품질 탭 추가', msg: '좌측 메뉴에 T2N 품질 탭이 추가되었습니다. 접수·기기 수, 불량 재현 여부와 확인 증상, 불량 유형 분포, 월별 추이를 볼 수 있고, T2N 총 납품 대수를 입력하면 접수율·확인 불량률이 계산됩니다. 수리 불가 탭에서 엑셀 내보내기 시 해당 탭 데이터가 내보내집니다.' },
+  { date: '2026-09-03', title: '🔧 수리 항목 추가', msg: '논배터리 작업(백커버 교체 포함)은 기존과 동일하게 "논배터리"로 표기되며, 커버를 재사용하는 "논배터리(백커버 미포함)"·백커버 단독 교체·배터리 교체·기타 작업 항목이 추가되었습니다.' },
+  { date: '2026-08-27', title: '📦 출고 목록·엑셀 내보내기 개선', msg: '엑셀에 출고일자·재인입 회차 컬럼이 추가되고, 화면 출고 목록과 No·순서가 완전히 일치합니다. 출고 목록 조회 건수를 20개~전체 보기 중 선택할 수 있습니다.' },
+  { date: '2026-08-27', title: '📱 T2N 기종 추가', msg: '신제품 T2N의 AS 현황이 대시보드에 포함됩니다. 상단 기종 필터에서 T2N을 선택해 조회할 수 있습니다.' },
+  { date: '2026-08-19', title: '📊 월별 집계 정확도 개선', msg: '재작업 제품의 재출고가 과거 월 집계에 영향을 주던 표시 오류를 수정했습니다. 출고 건은 해당 출고 월에 고정되며, 월 마감 후 수치가 변동되지 않습니다. 엑셀 내보내기 상단에 조회 조건과 합계가 함께 표기됩니다.' },
+];
+
+function generateAlerts() {
+  const alerts = [];
+  const data = state.filtered;
+  const ship = state.filteredShip || [];
+  const stock = (state.raw && state.raw.stock) || [];
+  const now = new Date();
+
+  // 상대시간 계산 헬퍼 ("3일 전", "2시간 전" 등)
+  const relTime = (d) => {
+    if(!d) return '';
+    const t = d instanceof Date ? d : new Date(d);
+    if(isNaN(t)) return '';
+    const diffMs = now - t;
+    const min = Math.floor(diffMs / 60000);
+    if(min < 1) return '방금 전';
+    if(min < 60) return `${min}분 전`;
+    const hr = Math.floor(min / 60);
+    if(hr < 24) return `${hr}시간 전`;
+    const day = Math.floor(hr / 24);
+    if(day < 30) return `${day}일 전`;
+    const mo = Math.floor(day / 30);
+    return `${mo}개월 전`;
+  };
+
+  // ── 1) 14일 이상 미출고 (등록 후 STALE_DAYS 초과 + 미출고) ──
+  const shippedSerials = new Set(ship.map(s => s.serial));
+  const pending = data.filter(e => !shippedSerials.has(e.serial));
+  const stale = pending.filter(e => {
+    const repairDate = new Date(e.date);
+    const deadline = new Date(repairDate.getTime() + STALE_DAYS*86400000);
+    return now > deadline;
+  }).sort((a,b) => new Date(a.date) - new Date(b.date)); // 오래된 순
+
+  if(stale.length > 0) {
+    const sample = stale.slice(0,2).map(e => e.serial).join(', ');
+    const oldest = new Date(stale[0].date);
+    const daysSince = Math.floor((now - oldest) / 86400000);
+    alerts.push({
+      kind:'urgent', icon:'!',
+      title:`${STALE_DAYS}일 이상 미출고 — ${stale.length}건`,
+      msg:`등록 후 ${STALE_DAYS}일 넘게 미출고: ${sample}${stale.length>2?` 외 ${stale.length-2}건`:''} · 가장 오래된 건은 ${daysSince}일 경과 · 누락 여부 확인 필요`,
+      time: relTime(oldest) + ' 등록',
+    });
+  }
+
+  // ── 2) 이번 달 절감 효과 (수리량 · 새제품 구매 대비) — 긍정 지표 ──
+  //   고객 관점: 수리로 처리한 만큼 새 제품 구매비를 아낀 효과를 보여줌
+  const _NEW_P = (state.raw && state.raw.priceSettings && Number(state.raw.priceSettings.newProduct)) || NEW_UNIT_PRICE;
+  const _byMonth = {};
+  data.forEach(e => {
+    const ym = fmt.ym(e.date);
+    if(!ym) return;
+    (_byMonth[ym] = _byMonth[ym] || { cnt:0, fee:0 }).cnt++;
+    _byMonth[ym].fee += Number(e.total||0);
+  });
+  const _ms = Object.keys(_byMonth).sort();
+  if(_ms.length) {
+    const curYM = _ms[_ms.length-1];
+    const cur = _byMonth[curYM];
+    const prev = _ms.length >= 2 ? _byMonth[_ms[_ms.length-2]] : null;
+    const saved = Math.max(cur.cnt * _NEW_P - cur.fee, 0);   // 새제품 구매 대비 절감
+    const diff = prev ? cur.cnt - prev.cnt : 0;
+    const growMsg = (prev && diff > 0)
+      ? ` · 전월 대비 수리 +${fmt.num(diff)}건 → 절감 효과가 더 커졌습니다`
+      : '';
+    alerts.push({
+      kind:'info', icon:'💰',
+      title:`${curYM} 절감 효과 약 ${fmt.won(saved)}`,
+      msg:`${curYM} 수리 ${fmt.num(cur.cnt)}건 완료 · 새 제품 구매(대당 ${fmt.won(_NEW_P)}) 대신 수리로 약 ${fmt.won(saved)}를 아꼈습니다${growMsg}`,
+      time:`${curYM} 기준`,
+    });
+  }
+
+  // ── 4) 부품 재고 부족 (재고 시트 채워지면 자동 활성화) ──
+  // 재고 항목 형태: { name, qty, minQty } 가정
+  const lowStock = stock.filter(s => {
+    const qty = Number(s.qty || 0);
+    const minQty = Number(s.minQty || 0);
+    return minQty > 0 && qty < minQty;
+  });
+  if(lowStock.length > 0) {
+    const sample = lowStock.slice(0,2).map(s => `${s.name}(${s.qty}/${s.minQty})`).join(', ');
+    alerts.push({
+      kind:'warn', icon:'📦',
+      title:`부품 재고 부족 — ${lowStock.length}종`,
+      msg:`곧 소진 예상: ${sample}${lowStock.length>2?` 외 ${lowStock.length-2}종`:''} · 원활한 수리를 위해 부품 발주를 준비 중입니다`,
+      time: '현재',
+    });
+  }
+
+  // ── 우선순위 정렬: urgent > warn > info ──
+  const order = { urgent: 0, warn: 1, info: 2, ok: 3 };
+  alerts.sort((a,b) => (order[a.kind] ?? 99) - (order[b.kind] ?? 99));
+
+  // ⭐ v2.75a: 기능 업데이트 소식을 알림 목록 끝에 추가 (정보 분류 — 뱃지 미포함)
+  UPDATE_NOTES.forEach(u => alerts.push({ kind: 'info', title: u.title, msg: u.msg, time: u.date + ' 업데이트' }));
+
+  state.alerts = alerts;
+
+  // 사이드바/탭 뱃지 (긴급 + 경고만 카운트)
+  const urgentCount = alerts.filter(a => a.kind === 'urgent' || a.kind === 'warn').length;
+  // ⭐ 읽음 처리: 알림 구성이 마지막으로 확인한 것과 같으면 뱃지 숨김
+  window._alertSig = alerts.map(a => a.title).join('|');
+  let _seen = '';
+  try { _seen = localStorage.getItem('va_alerts_seen') || ''; } catch(e) {}
+  const _badgeN = (_seen === window._alertSig) ? 0 : urgentCount;
+  document.getElementById('sb-alert-badge').textContent = _badgeN;
+  document.getElementById('tab-alert-badge').textContent = _badgeN;
+  document.getElementById('sb-alert-badge').style.display = _badgeN ? 'flex':'none';
+  document.getElementById('tab-alert-badge').style.display = _badgeN ? 'flex':'none';
+}
+
+function renderAlerts() {
+  const filter = state.alertFilter;
+  const list = filter === 'all' ? state.alerts : state.alerts.filter(a => a.kind === filter);
+  const root = document.getElementById('alert-list');
+  if(!list.length) { root.innerHTML = '<div class="empty">알림이 없습니다</div>'; return; }
+
+  const KIND_ICONS = {
+    urgent: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>',
+    warn:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+    info:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>',
+    ok:     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="20 6 9 17 4 12"/></svg>',
+  };
+  const KIND_LABEL = { urgent:'긴급', warn:'경고', info:'정보', ok:'정보' };
+
+  root.innerHTML = list.map(a => `
+    <div class="alert-item ${a.kind}">
+      <div class="alert-icon">${KIND_ICONS[a.kind]}</div>
+      <div class="alert-body">
+        <div class="alert-title">${a.title}</div>
+        <div class="alert-msg">${a.msg}</div>
+        <div class="alert-time">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          ${a.time}
+        </div>
+      </div>
+      <div class="alert-tag">${KIND_LABEL[a.kind]}</div>
+    </div>
+  `).join('');
+}
+
+/* ═══════════════════════════════════════════════════════════════
+ *  TAB SWITCH
+ * ═════════════════════════════════════════════════════════════ */
+const RE_REASONS = {
+  // v2.77: 분류 기준을 '증상'에서 '직전에 고친 부품·작업인가'로 (사내 전산 v3.33과 같은 이름)
+  defect: { label: '반복 수리',      color: '#ef4444', bg: '#fef2f2' },
+  newdefect: { label: '다른 부위 고장', color: '#8b5cf6', bg: '#f5f3ff' },   // 직전 수리와 무관 — 반복 수리율에 안 잡힘
+  store:  { label: '고객 과실', color: '#d97706', bg: '#fffbeb' },
+  task:   { label: '단순 작업 요청', color: '#2563eb', bg: '#eff6ff' },
+  etc:    { label: '기타',           color: '#64748b', bg: '#f8fafc' }
+};
+// ⭐ v2.70v: 구형 '기타' 기록 중 메모가 '추가 발견/타 불량' 계열이면 표시상 타 불량 발생으로 재분류
+// v2.78: 고객 과실만 엔지니어 선택을 따르고, 나머지는 작업 내역으로 판정한다.
+//   이번 작업(기타작업 제외)이 전부 직전 수리 항목이면 반복 수리, 아니면 다른 부위 고장. 저장된 원본은 그대로.
+function _reWorkKey(w) { return w === 'nonbat_full' ? 'nonbat' : w; }
+function _rePrevEntry(r, e) {
+  const all = (state.raw && state.raw.entries) || [];
+  if(r.prev) { const p = all.find(x => String(x.id) === String(r.prev)); if(p) return p; }
+  const t = new Date(e.date).getTime();
+  return all.filter(x => x.serial === e.serial && new Date(x.date).getTime() < t)
+            .sort((a, b) => new Date(b.date) - new Date(a.date))[0] || null;
+}
+function _reClassRs(r, e) {
+  if(!r) return 'etc';
+  if(r.rs === 'store') return 'store';
+  const prev = e ? _rePrevEntry(r, e) : null;
+  if(prev) {
+    const pw = new Set((prev.works || []).map(_reWorkKey));
+    const cur = (e.works || []).map(_reWorkKey).filter(w => w !== 'etc');
+    return (cur.length && cur.every(w => pw.has(w))) ? 'defect' : 'newdefect';
+  }
+  // 직전 기록을 못 찾으면 예전 방식(단순 작업 요청은 재인입에 쓰지 않으므로 다른 부위 고장으로)
+  if(r.rs === 'defect') return 'defect';
+  return 'newdefect';
+}
+function _reParse(e) {
+  try { const r = JSON.parse(e.reentry || ''); return (r && r.v >= 2) ? r : null; } catch(_) { return null; }
+}
+function _reTag(rs, small) {
+  const c = RE_REASONS[rs] || RE_REASONS.etc;
+  return `<span style="display:inline-block;font-size:${small?'10.5':'11'}px;font-weight:700;padding:1px 8px;border-radius:99px;background:${c.bg};color:${c.color};border:1px solid ${c.color}44;white-space:nowrap;">${c.label}</span>`;
+}
+function renderReentry() {
+  const data = state.filtered || [];
+  const kpiEl = document.getElementById('reentry-kpis');
+  const bodyEl = document.getElementById('reentry-body');
+  const cntEl = document.getElementById('reentry-count');
+  if(!kpiEl || !bodyEl) return;
+
+  const reEntries = data.filter(e => _reParse(e));
+  const bySerial = {};
+  data.forEach(e => { (bySerial[e.serial] = bySerial[e.serial] || []).push(e); });
+  const groups = Object.entries(bySerial)
+    .filter(([, arr]) => arr.some(e => _reParse(e)))
+    .map(([serial, arr]) => {
+      const sorted = arr.slice().sort((a, b) => new Date(a.date) - new Date(b.date));
+      const timeline = sorted.map(e => ({ e, r: _reParse(e) }));
+      const lastRe = timeline.filter(x => x.r).pop();
+      return { serial, visits: sorted.length, timeline,
+               lastReDate: lastRe ? lastRe.e.date : sorted[sorted.length-1].date,
+               cur: sorted[sorted.length-1] };
+    })
+    .sort((a, b) => new Date(b.lastReDate) - new Date(a.lastReDate));
+
+  const cnt = { defect: 0, newdefect: 0, store: 0 };
+  reEntries.forEach(e => { const r = _reParse(e); const k = _reClassRs(r, e); cnt[k] = (cnt[k] || 0) + 1; });
+  const tot = reEntries.length;
+  const _center = 'display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;';
+  const kpiCard = (k) => {
+    const c = RE_REASONS[k];
+    const pct = tot ? (cnt[k] / tot * 100).toFixed(0) : 0;
+    return `<div class="kpi" style="${_center}border-top:3px solid ${c.color};">
+      <div class="kpi-label">${c.label}</div>
+      <div class="kpi-value" style="color:${c.color};">${cnt[k]}<span class="unit">건</span></div>
+      <div class="kpi-foot">재인입의 ${pct}%</div>
+    </div>`;
+  };
+  kpiEl.style.gridTemplateColumns = 'repeat(4, 1fr)';   // v2.78: 재인입은 반복/다른 부위/고객 과실 세 가지로만 판정
+  kpiEl.innerHTML = ['defect', 'newdefect', 'store'].map(kpiCard).join('') + `
+    <div class="kpi" style="${_center}">
+      <div class="kpi-label">재인입 총계</div>
+      <div class="kpi-value">${tot}<span class="unit">건</span></div>
+      <div class="kpi-foot">기기 ${groups.length}대</div></div>`;
+  if(cntEl) cntEl.textContent = `${groups.length}대 · ${tot}건`;
+
+  if(!groups.length) {
+    bodyEl.innerHTML = `<div style="padding:32px;text-align:center;color:var(--text-3);font-size:13px;">재인입(재전달) 기록이 없습니다.</div>`;
+    return;
+  }
+
+  bodyEl.innerHTML = groups.map(g => {
+    const shipped = String(g.cur.status) === 'shipped';
+    const steps = g.timeline.map((x, i) => {
+      const d = String(x.e.date).slice(0, 10);
+      return `<div style="display:flex;align-items:center;gap:8px;padding:4px 0;flex-wrap:wrap;">
+        <span style="font-size:11px;font-weight:800;color:var(--text-3);min-width:34px;">${i + 1}차</span>
+        <span style="font-size:11.5px;font-family:monospace;color:var(--text-2);min-width:82px;">${d}</span>
+        ${x.r ? _reTag(_reClassRs(x.r, x.e), true) : '<span style="font-size:10.5px;color:var(--text-3);">최초 수리</span>'}
+        ${(x.e.works || []).length ? `<span style="font-size:11.5px;color:var(--text-1);">${x.e.works.map(workName).join(' / ')}</span>` : ''}
+      </div>`;
+    }).join('');
+    return `<div style="border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin-bottom:10px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:6px;">
+        <div style="font-weight:800;font-family:monospace;font-size:13.5px;">${_escP(g.serial)}
+          <span style="font-size:11px;font-weight:700;color:#be123c;background:#fff1f2;border:1px solid #fda4af;padding:1px 8px;border-radius:99px;margin-left:8px;">총 ${g.visits}회 수리</span>
+        </div>
+        <span style="font-size:11px;font-weight:700;padding:2px 10px;border-radius:99px;${shipped ? 'background:#f0fdf4;color:#15803d;border:1px solid #86efac;' : 'background:#fefce8;color:#a16207;border:1px solid #fde047;'}">${shipped ? '출고 완료' : '수리 진행 중'}</span>
+      </div>
+      ${steps}
+    </div>`;
+  }).join('');
+}
+
+function activateTab(name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+  document.querySelectorAll('.sb-item[data-tab]').forEach(t => t.classList.toggle('active', t.dataset.tab === name));
+  document.querySelectorAll('.tab-pane').forEach(p => {
+    const isTarget = p.id === 'pane-' + name;
+    p.classList.toggle('active', isTarget);
+    p.hidden = !isTarget;
+  });
+  // 탭별 lazy render (이미 렌더된 경우 다시 안 그림)
+  if(name === 'shipping' && !state.charts._shipDone) { renderShipping(); state.charts._shipDone = true; }
+  if(name === 'fwreq' || name === 'fwship') renderSpecial();
+  if(name === 'inspreq') renderInspReq();
+  if(name === 'cost' && !state.charts.vendor) renderCost();
+  if(name === 'parts') renderParts();
+  if(name === 'partprice') renderPartPrices();
+  if(name === 'unrepair') { try { renderExchange(); } catch(e) {} }
+  if(name === 't2n') { try { renderT2NQuality(); } catch(e) {} }   // ⭐ v2.75h: T2N 품질 탭
+  if(name === 'reentry') { try { renderReentry(); } catch(e) {} }
+  if(name === 'alerts') {
+    // ⭐ 알림 확인 → 읽음 처리 (뱃지 제거)
+    try { localStorage.setItem('va_alerts_seen', window._alertSig || ''); } catch(e) {}
+    const sb = document.getElementById('sb-alert-badge'), tb = document.getElementById('tab-alert-badge');
+    if(sb) sb.style.display = 'none';
+    if(tb) tb.style.display = 'none';
+  }
+  if(name === 'analysis' && !state.charts.quarter) {
+    renderQuarter(); renderWorktype(); renderHeatmap();
+  }
+  if(name === 'alerts') renderAlerts();
+}
+
+/* ═══════════════════════════════════════════════════════════════
+ *  EXCEL EXPORT (CSV)
+ * ═════════════════════════════════════════════════════════════ */
+// 라이브러리 로드 대기 (최대 5초)
+function waitForXLSX(retries = 10) {
+  return new Promise((resolve, reject) => {
+    if(typeof XLSX !== 'undefined') { resolve(); return; }
+    if(retries <= 0) { reject(new Error('XLSX 라이브러리 로드 실패')); return; }
+    setTimeout(() => waitForXLSX(retries - 1).then(resolve).catch(reject), 500);
+  });
+}
+
+/* ⭐ v2.75g: 수리 불가(교품) 내역 엑셀 — 화면(수리 불가 탭)과 같은 목록·순서·필터로 내보내기 */
+async function exportExchangeExcel() {
+  const { rows, ex, exAll } = _exchangeRows();
+  if(!rows.length) { toast('내보낼 수리 불가 내역이 없습니다', 'error'); return; }
+  try {
+    if(typeof XLSX === 'undefined') {
+      toast('엑셀 라이브러리 로딩 중...', 'info');
+      await waitForXLSX(10);
+    }
+  } catch(err) {
+    toast('엑셀 라이브러리 로드 실패. 페이지 새로고침 후 다시 시도해주세요.', 'error');
+    return;
+  }
+  // 조회 조건 명시 (출고 엑셀과 동일한 원칙 — 필터 걸린 자료인지 파일만 봐도 알 수 있게)
+  const _f = state.filter || {};
+  const _cond = [];
+  _cond.push('기간: ' + (_f.dateFrom || _f.dateTo ? (_f.dateFrom || '처음') + ' ~ ' + (_f.dateTo || '오늘')
+    : _f.period === 'thisMonth' ? '이번 달' : _f.period === 'lastMonth' ? '지난 달' : '전체'));
+  if(_f.year && _f.year !== 'all') _cond.push('연도: ' + _f.year);
+  if(_f.quarter && _f.quarter !== 'all') _cond.push('분기: ' + _f.quarter);
+  _cond.push('기종: ' + (_f.model === 'all' ? '전체' : _f.model));
+  if(window._excModelF && window._excModelF !== 'all') _cond.push('기종 칩: ' + window._excModelF);
+  if(_f.serial) _cond.push('시리얼 검색: ' + _f.serial);
+  const today = new Date().toISOString().slice(0, 10);
+  const aoa = [
+    ['수리 불가 처리 내역 (비용 초과)'],
+    ['조회 조건: ' + _cond.join(' · ')],
+    ['조회 ' + rows.length + '건' + (rows.length !== exAll.length ? ' / 전체 ' + exAll.length + '건' : '') + ' · 내보낸 날짜: ' + today],
+    [],
+    ['No', '처리일', '시리얼 번호', '기종', '처리 사유', '필요 작업', '예상 수리비(원)'],
+    ...rows.map((x, i) => [
+      i + 1,
+      x.date ? String(fmt.date(x.date)) : '',
+      String(x.serial || ''),
+      String(x.model || '').replace(/_N$/i, ''),
+      '비용 초과',
+      _excWorksTxt(x),
+      Number(x.estimatedCost) > 0 ? Number(x.estimatedCost) : ''
+    ])
+  ];
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = [{ wch: 5 }, { wch: 12 }, { wch: 18 }, { wch: 10 }, { wch: 14 }, { wch: 30 }, { wch: 14 }];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '수리불가 내역');
+  XLSX.writeFile(wb, `수리불가_현황_${today}.xlsx`);
+  toast(`수리 불가 내역 ${rows.length}건을 엑셀로 내보냈습니다`);
+}
+
+async function exportExcel() {
+  // ⭐ v2.75g: 수리 불가(교품) 탭이 열려 있으면 그 탭의 데이터를 내보냄 — 보고 있는 화면 = 내보내는 파일
+  const _activeTab = document.querySelector('.tab.active')?.dataset.tab;
+  if(_activeTab === 'unrepair') { return exportExchangeExcel(); }
+  if(_activeTab === 'fwreq' || _activeTab === 'fwship') { return exportSpecialExcel(_activeTab); }
+  // ⭐ v2.74: 화면의 출고 목록과 '완전히 같은 목록·같은 순서'로 내보내기 (No. 일치)
+  //   + 출고일 컬럼 추가 — 엑셀에서 출고일 기준 오름/내림차순 정렬 가능
+  const shipRows = computeShipRows();
+  if(!shipRows.length) { toast('내보낼 데이터가 없습니다','error'); return; }
+
+  // SheetJS 로드 대기 (최대 5초)
+  try {
+    if(typeof XLSX === 'undefined') {
+      toast('엑셀 라이브러리 로딩 중...','info');
+      await waitForXLSX(10); // 0.5초 × 10회 = 5초
+    }
+  } catch(err) {
+    toast('엑셀 라이브러리 로드 실패. 페이지 새로고침 후 다시 시도해주세요.','error');
+    return;
+  }
+
+  // ⭐ v2.72: 조회 조건을 파일에 명시 — 필터가 걸린 자료인지 나중에도 구분 가능하도록 (월 마감 대사 혼선 방지)
+  const _f = state.filter;
+  const _condParts = [];
+  _condParts.push('기간: ' + (_f.dateFrom || _f.dateTo ? (_f.dateFrom || '처음') + ' ~ ' + (_f.dateTo || '오늘')
+    : _f.period === 'thisMonth' ? '이번 달' : _f.period === 'lastMonth' ? '지난 달' : '전체'));
+  if(_f.year && _f.year !== 'all') _condParts.push('연도: ' + _f.year);
+  if(_f.quarter && _f.quarter !== 'all') _condParts.push('분기: ' + _f.quarter);
+  _condParts.push('기종: ' + (_f.model === 'all' ? '전체' : _f.model));
+  if(_f.worktype && _f.worktype !== 'all') _condParts.push('작업: ' + (_f.worktype === 'single' ? '단일' : '복합'));
+  if(_f.serial) _condParts.push('시리얼 검색: ' + _f.serial);
+  const _condStr = _condParts.join(' · ');
+  const _doneRows = shipRows.filter(r => r.status === '출고완료');
+  const _sumBilledX = _doneRows.reduce((s,r) => s + (r.billed||0), 0);
+
+  // 데이터 헤더 + 행 (화면 출고 목록과 동일 순서 — No. 일치)
+  const rows = [
+    ['조회 조건', _condStr],
+    ['합계', '출고완료 ' + _doneRows.length + '건 / ' + _sumBilledX.toLocaleString('ko-KR') + '원' +
+      (shipRows.length > _doneRows.length ? ' · 출고대기 ' + (shipRows.length - _doneRows.length) + '건' : '')],
+    [],
+    ['No','시리얼번호','기종','수리항목','출고일','재인입','청구금액','상태'],
+    ...shipRows.map(r => [
+      r.no,
+      r.serial,
+      r.model || '',
+      r.works || '',
+      r.shipDay || '-',
+      (r.visit && r.visit >= 2) ? (r.visit + '차') : '1차',   // ⭐ v2.75: 재인입 회차 (티오더 요청)
+      r.billed,
+      r.status,
+    ]),
+  ];
+
+  // 시트 생성
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+
+  // 컬럼 너비 설정
+  ws['!cols'] = [
+    {wch:6},  // No
+    {wch:22}, // 시리얼번호
+    {wch:12}, // 기종
+    {wch:34}, // 수리항목
+    {wch:12}, // 출고일
+    {wch:8},  // 재인입
+    {wch:12}, // 청구금액
+    {wch:10}, // 상태
+  ];
+
+  // 숫자 포맷 — 데이터는 5행부터(조건 2행+빈줄+헤더). 청구금액=G열(index 6)
+  const range = XLSX.utils.decode_range(ws['!ref']);
+  for(let R = 4; R <= range.e.r; R++) {
+    const cAmt = XLSX.utils.encode_cell({r:R, c:6});
+    if(ws[cAmt]) { ws[cAmt].t = 'n'; ws[cAmt].z = '#,##0'; }
+  }
+
+  // 워크북 생성 + 시트 추가
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'AS 현황');
+
+  // 파일 다운로드
+  const today = new Date().toISOString().slice(0,10);
+  // ⭐ v2.72: 기종 필터가 걸려 있으면 파일명에도 표기 — 전체 자료와 헷갈리지 않게
+  const _fnTag = (_f.model && _f.model !== 'all') ? '_' + _f.model : '';
+  XLSX.writeFile(wb, `AS_현황_${today}${_fnTag}.xlsx`);
+  toast('엑셀 파일로 내보냈습니다' + (_fnTag ? ` (기종 필터: ${_f.model})` : ''));
+}
+
+/* ═══════════════════════════════════════════════════════════════
+ *  EVENTS / INIT
+ * ═════════════════════════════════════════════════════════════ */
+function initFilters() {
+  // 제조년월 필터는 제거됨 — f-yymm 없으면 스킵
+  const sel = document.getElementById('f-yymm');
+  if(!sel) return;
+  const all = state.raw.entries || [];
+  const yymms = new Set();
+  all.forEach(e => { const y = extractYYMM(e.serial); if(y) yymms.add(y); });
+  sel.innerHTML = '<option value="all">전체</option>' +
+    Array.from(yymms).sort().reverse().map(y => `<option value="${y}">${y}</option>`).join('');
+}
+
+function bindEvents() {
+  // Sidebar / Tab navigation
+  document.querySelectorAll('.tab[data-tab], .sb-item[data-tab]').forEach(btn => {
+    btn.addEventListener('click', () => activateTab(btn.dataset.tab));
+  });
+
+  // Period 세그먼트 버튼
+  document.querySelectorAll('.seg-btn[data-period]').forEach(c => {
+    c.addEventListener('click', () => {
+      document.querySelectorAll('.seg-btn[data-period]').forEach(x => x.classList.remove('active'));
+      c.classList.add('active');
+      state.filter.period = c.dataset.period;
+      state.filter.dateFrom = ''; state.filter.dateTo = '';
+      const df = document.getElementById('f-date-from'); if(df) df.value = '';
+      const dt = document.getElementById('f-date-to'); if(dt) dt.value = '';
+      refresh();
+    });
+  });
+  // Alert chips
+  document.querySelectorAll('.chip[data-alert]').forEach(c => {
+    c.addEventListener('click', () => {
+      document.querySelectorAll('.chip[data-alert]').forEach(x => x.classList.remove('active'));
+      c.classList.add('active');
+      state.alertFilter = c.dataset.alert;
+      renderAlerts();
+    });
+  });
+
+  // 출고연도 (드롭다운 유지)
+  document.getElementById('f-year').addEventListener('change', e => { state.filter.year = e.target.value; refresh(); });
+  // 분기 / 기종 / 수리유형 칩 그룹 — 공통 핸들러
+  const bindChipGroup = (groupId, attr, key) => {
+    const grp = document.getElementById(groupId);
+    if(!grp) return;
+    grp.querySelectorAll('.chip2').forEach(c => {
+      c.addEventListener('click', () => {
+        grp.querySelectorAll('.chip2').forEach(x => x.classList.remove('active'));
+        c.classList.add('active');
+        state.filter[key] = c.dataset[attr];
+        refresh();
+      });
+    });
+  };
+  bindChipGroup('cg-quarter', 'quarter', 'quarter');
+  bindChipGroup('cg-model', 'model', 'model');
+  bindChipGroup('cg-worktype', 'worktype', 'worktype');
+  // 시리얼 검색
+  document.getElementById('f-serial').addEventListener('input', e => { state.filter.serial = e.target.value; });
+  document.getElementById('f-serial').addEventListener('keydown', e => { if(e.key === 'Enter') refresh(); });
+  // 날짜 직접 지정 (선택 시 기간 세그먼트는 '전체'로 표시 해제 효과)
+  // ⭐ 날짜 입력 아무 곳이나 클릭해도 달력 열기 (아이콘만 반응하던 불편 해소)
+  ['f-date-from','f-date-to'].forEach(id => {
+    const el = document.getElementById(id);
+    if(el) {
+      el.style.cursor = 'pointer';
+      el.addEventListener('click', () => { try { el.showPicker(); } catch(e) {} });
+    }
+  });
+
+  document.getElementById('f-date-from').addEventListener('change', e => {
+    state.filter.dateFrom = e.target.value;
+    state.filter.period = 'all';
+    document.querySelectorAll('.seg-btn[data-period]').forEach(x => x.classList.toggle('active', x.dataset.period === 'all'));
+    refresh();
+  });
+  document.getElementById('f-date-to').addEventListener('change', e => {
+    state.filter.dateTo = e.target.value;
+    state.filter.period = 'all';
+    document.querySelectorAll('.seg-btn[data-period]').forEach(x => x.classList.toggle('active', x.dataset.period === 'all'));
+    refresh();
+  });
+
+  document.getElementById('btn-search').addEventListener('click', refresh);
+  document.getElementById('btn-reset').addEventListener('click', () => {
+    state.filter = { period:'all', quarter:'all', year:'all', dateFrom:'', dateTo:'', model:'all', yymm:'all', worktype:'all', serial:'' };
+    document.querySelectorAll('.seg-btn[data-period]').forEach(c => c.classList.toggle('active', c.dataset.period === 'all'));
+    // 칩 그룹들 '전체'로 리셋
+    [['cg-quarter','quarter'],['cg-model','model'],['cg-worktype','worktype']].forEach(([gid]) => {
+      const grp = document.getElementById(gid);
+      if(grp) grp.querySelectorAll('.chip2').forEach(c => c.classList.toggle('active', c.dataset[gid.replace('cg-','')] === 'all'));
+    });
+    const setVal = (id,v) => { const el = document.getElementById(id); if(el) el.value = v; };
+    setVal('f-year','all'); setVal('f-serial','');
+    setVal('f-date-from',''); setVal('f-date-to','');
+    refresh();
+  });
+
+  document.getElementById('btn-export').addEventListener('click', exportExcel);
+
+  // ── 라이트/다크 모드 토글 ──
+  document.getElementById('theme-toggle').addEventListener('click', () => {
+    const cur = document.documentElement.getAttribute('data-theme') || 'light';
+    const next = cur === 'light' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', next);
+    try { localStorage.setItem('voltales-theme', next); } catch(e) {}
+    updateThemeButton();
+    // 차트 재렌더 (축/그리드 색상 다시 잡기 위해)
+    refresh();
+  });
+}
+
+function updateThemeButton() {
+  const cur = document.documentElement.getAttribute('data-theme') || 'light';
+  const btn = document.getElementById('theme-toggle');
+  if(!btn) return;
+  const span = btn.querySelector('span');
+  if(span) span.textContent = cur === 'dark' ? '라이트 모드' : '다크 모드';
+  // 아이콘도 살짝 바꾸기 (해 ↔ 달)
+  const svg = btn.querySelector('svg');
+  if(svg) {
+    svg.innerHTML = cur === 'dark'
+      ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>'
+      : '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
+  }
+}
+
+// 페이지 로드 시 저장된 테마 즉시 적용 (FOUC 방지)
+(function() {
+  try {
+    const saved = localStorage.getItem('voltales-theme');
+    if(saved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+  } catch(e) {}
+})();
+
+/* 모든 차트/카드 리렌더 */
+// 현재 필터 기준으로 제조년월 드롭다운 갱신
+function refreshYYMMOptions() {
+  const sel = document.getElementById('f-yymm');
+  if(!sel) return;
+  const opts = state.yymmOptions || [];
+  const currentYymm = state.filter.yymm;
+  sel.innerHTML = '<option value="all">전체</option>' +
+    opts.map(y => `<option value="${y}">${y}</option>`).join('');
+  // 현재 선택값이 새 옵션에 있으면 보존, 없으면 'all'로 리셋
+  if(currentYymm === 'all' || opts.includes(currentYymm)) {
+    sel.value = currentYymm;
+  } else {
+    state.filter.yymm = 'all';
+    sel.value = 'all';
+  }
+}
+
+function refresh() {
+  state.shippingPage = 1; // 필터 변경 시 페이지 초기화
+  applyFilter();
+  refreshYYMMOptions(); // 제조년월 옵션 갱신
+  // 모든 차트 destroy 후 다시 그리기 (탭이 활성화됐던 것만)
+  Object.keys(state.charts).forEach(k => destroyChart(k));
+  state.charts = {};
+  renderKPI();
+  try { renderT2NQuality(); } catch(e) { console.warn('[T2N 불량 분석]', e); }   // ⭐ v2.75g
+  renderDistribution();
+  renderMonthly();
+  renderYYMM();
+  renderCostStruct();
+  renderComplexity();
+  renderTopCauses();
+  generateAlerts();
+  // 현재 활성 탭이 dashboard 외라면 그것도 다시
+  const activeTab = document.querySelector('.tab.active')?.dataset.tab;
+  if(activeTab === 'analysis') { renderQuarter(); renderWorktype(); renderHeatmap(); }
+  if(activeTab === 'shipping') renderShipping();
+  renderSpecial();   // v2.82: 좌측 외부 작업 요청 대수 배지도 함께 갱신
+  renderInspReq();   // v2.90: 승인 대기 배지
+  if(activeTab === 'cost') renderCost();
+  if(activeTab === 'parts') renderParts();
+  if(activeTab === 'unrepair') { try { renderExchange(); } catch(e) {} }
+  if(activeTab === 'alerts') renderAlerts();
+}
+
+// ⭐ v2.72: 출고 이중 기록 방어 — 같은 시리얼+같은 날짜 중복 행은 첫 행만 사용
+function _dedupShip(raw) {
+  if(Array.isArray(raw.shipLog)) {
+    const _sdSeen = new Set();
+    raw.shipLog = raw.shipLog.filter(s => {
+      const d = new Date(s.shipDate);
+      const dk = isNaN(d) ? String(s.shipDate || '') : d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+      const k = String(s.serial || '') + '|' + dk;
+      if(_sdSeen.has(k)) return false;
+      _sdSeen.add(k);
+      return true;
+    });
+  }
+  // 사내전산과 같은 기종 보정: S2, S2PRO로 저장됐어도 시리얼 끝이 N(논배터리 전환)이면 S2_N, S2PRO_N
+  if(Array.isArray(raw.entries)) {
+    raw.entries.forEach(e => {
+      if(!String(e.serial || '').toUpperCase().endsWith('N')) return;
+      if(e.model === 'S2') e.model = 'S2_N';
+      else if(e.model === 'S2PRO') e.model = 'S2PRO_N';
+    });
+  }
+  return raw;
+}
+function _showLastUpdate() {
+  const now = new Date();
+  document.getElementById('last-update').textContent =
+    `${now.getFullYear()}. ${now.getMonth()+1}. ${now.getDate()}. ${now.getHours()<12?'오전':'오후'} ${(now.getHours()%12||12)}:${String(now.getMinutes()).padStart(2,'0')}`;
+}
+
+// ⭐ v2.76: 자동 갱신 — 예전엔 페이지를 연 시점 데이터에 멈춰 있어, 출고 처리 후에도 새로고침 전까지 옛 숫자가 보였음.
+//   5분마다·탭 복귀 시 다시 받고, 데이터가 바뀐 경우에만 다시 그린다 (보던 출고 목록 페이지는 유지).
+let _lastRawSig = '', _lastLoadAt = Date.now(), _autoBusy = false;
+async function autoReload() {
+  if(DEMO_MODE || _autoBusy || !_lastRawSig || document.visibilityState === 'hidden') return;   // 첫 로드 실패 화면에선 안 돎
+  _autoBusy = true;
+  try {
+    const raw = _dedupShip(await loadData());
+    _lastLoadAt = Date.now();
+    document.getElementById('auth-banner')?.remove();
+    _showLastUpdate();
+    const sig = JSON.stringify(raw);
+    if(sig === _lastRawSig) return;
+    _lastRawSig = sig;
+    state.raw = raw;
+    populateYearOptions();
+    const page = state.shippingPage;
+    refresh();
+    if(page > 1 && document.querySelector('.tab.active')?.dataset.tab === 'shipping') { state.shippingPage = page; renderShipping(); }
+  } catch(e) {
+    console.warn('[자동 갱신 실패 — 다음 주기에 재시도]', e);
+    // v2.95a: 접속 링크가 거절되면 화면 위에 안내 (보던 숫자는 그대로)
+    if(e && e.message === NO_KEY_MSG && !document.getElementById('auth-banner')) {
+      const b = document.createElement('div');
+      b.id = 'auth-banner'; b.textContent = NO_KEY_MSG;
+      b.style.cssText = 'margin:8px 0;padding:10px 14px;border-radius:8px;background:var(--c-rose);color:#fff;font-size:13px;font-weight:700;text-align:center';
+      const l = document.getElementById('loading'); l.parentNode.insertBefore(b, l);
+    }
+  }
+  finally { _autoBusy = false; }
+}
+setInterval(autoReload, 5 * 60000);
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible' && Date.now() - _lastLoadAt > 2 * 60000) autoReload(); });
+
+async function init() {
+  updateThemeButton(); // 저장된 테마에 따라 버튼 라벨/아이콘 초기화
+  document.getElementById('loading').style.display = 'flex';
+  document.querySelectorAll('.tab-pane').forEach(p => p.hidden = true);
+
+  try {
+    state.raw = _dedupShip(await loadData());
+    _lastRawSig = JSON.stringify(state.raw);
+
+    // ⭐ 출고연도 드롭다운 채우기 (출고이력의 연도 추출)
+    populateYearOptions();
+
+    // ════ 디버그 로그 (자동 출력) ════
+    console.log('═══════════ [voltales-as 진단 정보] ═══════════');
+    console.log('📦 entries (수리 데이터):', (state.raw.entries || []).length, '건');
+    console.log('🚚 shipLog (출고 데이터):', (state.raw.shipLog || []).length, '건');
+
+    if(state.raw.shipLog && state.raw.shipLog.length > 0) {
+      // 날짜별 분포
+      const dateMap = {};
+      state.raw.shipLog.forEach(s => {
+        const d = String(s.shipDate || 'unknown').slice(0, 10);
+        dateMap[d] = (dateMap[d] || 0) + 1;
+      });
+      const dates = Object.keys(dateMap).sort();
+      console.log('📅 출고일별 분포:');
+      dates.forEach(d => console.log('   ' + d + ': ' + dateMap[d] + '건'));
+
+      // 가장 최근 5건
+      const sorted = [...state.raw.shipLog].sort((a, b) => {
+        return String(b.shipDate || '').localeCompare(String(a.shipDate || ''));
+      });
+      console.log('🕒 가장 최근 출고 5건:');
+      sorted.slice(0, 5).forEach((s, i) => {
+        console.log('   #' + (i+1) + ' ' + s.shipDate + ' / ' + s.serial + ' / ' + s.model);
+      });
+    } else {
+      console.warn('⚠️ shipLog 데이터가 없습니다!');
+    }
+    console.log('═══════════════════════════════════════════════');
+    // ════ 디버그 로그 끝 ════
+
+    _showLastUpdate();
+
+    initFilters();
+    bindEvents();
+    refresh();
+    document.getElementById('loading').style.display = 'none';
+    document.getElementById('pane-dashboard').hidden = false;
+
+    if(DEMO_MODE) toast('DEMO 모드로 동작 중 — APPS_SCRIPT_URL을 설정하세요');
+  } catch(err) {
+    console.error(err);
+    document.getElementById('loading').innerHTML =
+      `<div style="color:var(--c-rose);text-align:center"><div style="font-weight:700;margin-bottom:6px">데이터 로드 실패</div><div style="font-size:12px">${err.message || err}</div></div>`;
+  }
+}
+
+document.addEventListener('DOMContentLoaded', init);
+</script>
+
+</body>
+</html>
