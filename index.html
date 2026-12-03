@@ -1415,23 +1415,44 @@ async function loadData() {
   //   CDN에서 즉시 읽음(~1초). 신선도 20분 초과·실패 시 GAS 압축 fetch → JSONP 순 폴백.
   let resp = null;
   if(typeof fetch === 'function' && typeof DecompressionStream === 'function') {
-    try { resp = await loadViaGitHub(); } catch(e) { resp = null; }
+    try { resp = await loadViaGitHub(); } catch(e) {
+      resp = null;
+      // v2.95a: 이미 화면에 데이터가 있으면 서버(GAS)로 넘기지 않고 그대로 두고 다음 주기에 (401 = 접속 링크 다시 필요)
+      if(_clientKey() && state.raw) throw e.message === 'gh http 401' ? new Error(NO_KEY_MSG) : e;
+    }
     if(!resp) { try { resp = await loadViaFetchZ(); } catch(e) { resp = null; } }
   }
-  if(!resp) resp = await loadJSONP();
+  if(!resp) { try { resp = await loadJSONP(); } catch(e) { if(_clientKey()) throw e; } }
   if(!resp || resp.ok !== true) {
+    if(!_clientKey() || (resp && resp.error === 'auth')) throw new Error(NO_KEY_MSG);
     throw new Error(resp && resp.error ? resp.error : '서버 응답이 비정상입니다');
   }
   return resp.data;
 }
 
+// v2.95: 접속 링크 — 주소 #k=<키>를 이 기기에 저장(주소창에 그대로 둬 즐겨찾기로 열리게 — 2026-12-02 민규님 결정). 데이터는 Worker(Bearer)로, GAS 폴백은 auth 값으로.
+const NO_KEY_MSG = '접속 링크가 필요합니다. 폼즈 담당자에게 받은 링크로 열어 주세요.';
+const DATA_BASE = 'https://data.test';   // 실제 Worker 주소는 배포 때
+function _clientKey() {
+  const m = /[#&]k=([^&]+)/.exec(location.hash);
+  if(m) {
+    try { localStorage.setItem('va_ck', decodeURIComponent(m[1])); } catch(e) {}
+  }
+  try { return localStorage.getItem('va_ck') || ''; } catch(e) { return ''; }
+}
+const _withAuth = o => { const k = _clientKey(); return k ? Object.assign(o, { auth: k }) : o; };
+const _authQS = () => { const k = _clientKey(); return k ? '&auth=' + encodeURIComponent(k) : ''; };
+
 // ⭐ v2.73: GitHub 데이터 채널 — 사내전산과 같은 구조. 2분 버킷 캐시 + 429 시 10분 쿨다운.
-const GH_DATA_BASE = 'https://raw.githubusercontent.com/tori-forms/forms-as/data/data';
+const PUBLIC_RAW = 'https://raw.githubusercontent.com/tori-forms/forms-as/data/data';   // shortcut: 이전 기간용, 잠금 때 삭제
 const GH_FRESH_MS = 20 * 60 * 1000;   // 발행 20분 초과분은 낡은 것으로 보고 GAS 폴백
 async function loadViaGitHub() {
   if(window._ghSkipUntil && Date.now() < window._ghSkipUntil) throw new Error('gh cooldown');
   const bucket = Math.floor(Date.now() / 120000);
-  const res = await fetch(GH_DATA_BASE + '/client.json?t=' + bucket);
+  const key = _clientKey();
+  const res = key   // v2.95a: Worker 주소는 고정 + no-store (주소가 바뀔 때마다 사전 확인 요청이 새로 나가지 않게)
+    ? await fetch(DATA_BASE + '/d/client.json', { headers: { Authorization: 'Bearer ' + key }, cache: 'no-store' })
+    : await fetch(PUBLIC_RAW + '/client.json?t=' + bucket);
   if(!res.ok) {
     if(res.status === 429) window._ghSkipUntil = Date.now() + 600000;
     throw new Error('gh http ' + res.status);
@@ -1448,7 +1469,7 @@ async function loadViaGitHub() {
 }
 
 async function loadViaFetchZ() {
-  const r = await fetch(APPS_SCRIPT_URL + '?action=load&client=1&fmt=2', { method:'GET', redirect:'follow' });
+  const r = await fetch(APPS_SCRIPT_URL + '?action=load&client=1&fmt=2' + _authQS(), { method:'GET', redirect:'follow' });
   const txt = await r.text();
   const obj = JSON.parse(txt);
   if(obj && obj._z) {
@@ -1471,7 +1492,7 @@ function loadJSONP() {
     };
     window[cb] = (data) => { cleanup(); resolve(data); };
     const s = document.createElement('script');
-    s.src = APPS_SCRIPT_URL + '?action=load&client=1&callback=' + cb;
+    s.src = APPS_SCRIPT_URL + '?action=load&client=1&callback=' + cb + _authQS();
     s.onerror = () => { cleanup(); reject(new Error('스크립트 로드 실패 — Apps Script URL 확인 필요')); };
     document.head.appendChild(s);
     // 60초 타임아웃 (GAS 콜드스타트 방어)
@@ -2629,7 +2650,7 @@ async function irDecide(i, decision) {
   const what = decision === 'approved' ? `수리를 승인하시겠습니까?\n예상 공임비 ${fmt.num(Number(r.labor || 0))}원` : '수리하지 않고 검사만으로 마칠까요?';
   if(!confirm(`${r.serial}\n\n${what}\n\n한 번 처리하면 되돌릴 수 없습니다.`)) return;
   try {
-    const res = await fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify({ action: 'clientInspDecide', id: r.id, decision }) });
+    const res = await fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify(_withAuth({ action: 'clientInspDecide', id: r.id, decision })) });
     const j = await res.json();
     const loc = _irLocal();
     if(j.ok) {
@@ -2948,7 +2969,7 @@ async function savePartPrices() {
   const btn = document.getElementById('pp-save-btn');
   if(btn) { btn.disabled = true; btn.textContent = '저장 중...'; }
   try {
-    const res = await fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify({ action: 'clientSavePartPrices', pricesJson: JSON.stringify(changes) }) });
+    const res = await fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify(_withAuth({ action: 'clientSavePartPrices', pricesJson: JSON.stringify(changes) })) });
     const j = await res.json();
     if(!j.ok) {
       toast({ bad_price: '단가는 0 이상 정수(원)로 입력해 주세요', unknown_part: '목록에 없는 부품이 있습니다. 새로고침 후 다시 시도해 주세요', 'busy-lock': '서버가 바쁩니다. 잠시 후 다시 눌러 주세요' }[j.error] || ('저장 실패: ' + j.error), 'error');
@@ -3906,6 +3927,7 @@ async function autoReload() {
   try {
     const raw = _dedupShip(await loadData());
     _lastLoadAt = Date.now();
+    document.getElementById('auth-banner')?.remove();
     _showLastUpdate();
     const sig = JSON.stringify(raw);
     if(sig === _lastRawSig) return;
@@ -3915,7 +3937,16 @@ async function autoReload() {
     const page = state.shippingPage;
     refresh();
     if(page > 1 && document.querySelector('.tab.active')?.dataset.tab === 'shipping') { state.shippingPage = page; renderShipping(); }
-  } catch(e) { console.warn('[자동 갱신 실패 — 다음 주기에 재시도]', e); }
+  } catch(e) {
+    console.warn('[자동 갱신 실패 — 다음 주기에 재시도]', e);
+    // v2.95a: 접속 링크가 거절되면 화면 위에 안내 (보던 숫자는 그대로)
+    if(e && e.message === NO_KEY_MSG && !document.getElementById('auth-banner')) {
+      const b = document.createElement('div');
+      b.id = 'auth-banner'; b.textContent = NO_KEY_MSG;
+      b.style.cssText = 'margin:8px 0;padding:10px 14px;border-radius:8px;background:var(--c-rose);color:#fff;font-size:13px;font-weight:700;text-align:center';
+      const l = document.getElementById('loading'); l.parentNode.insertBefore(b, l);
+    }
+  }
   finally { _autoBusy = false; }
 }
 setInterval(autoReload, 5 * 60000);
